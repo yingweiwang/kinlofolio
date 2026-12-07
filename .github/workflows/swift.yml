@@ -9,3 +9,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test core
         run: swift test
+      - name: Compile iOS preview
+        run: |
+          xcodebuild -project apps/ios/Kinlofolio.xcodeproj -scheme Kinlofolio \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/kinlofolio-ios" CODE_SIGNING_ALLOWED=NO build

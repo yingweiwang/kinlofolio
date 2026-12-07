@@ -21,3 +21,9 @@ The transport coordinator extension passed all nine local XCTest cases with zero
 
 The isolated Noise experiment adds three passing tests; total local XCTest cases: 12, zero failures.
 The nine-test coordinator commit also passed GitHub Actions run 47842778303.
+
+The unsigned iOS development preview compiled successfully for generic iOS arm64.
+This session additionally needed OTHER_SWIFT_FLAGS='-Xfrontend -disable-sandbox' because the compiler's
+nested macro sandbox could not start inside the workspace sandbox. This is a local command override,
+not a project setting. Simulator launch and real-device runtime have not been validated.
+All 12 tests also passed GitHub Actions run 47843124580.

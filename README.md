@@ -4,7 +4,7 @@ A private digital home for conversations, memories and documents across independ
 
 ## Status
 Phase 0 foundation. This repository contains a transport-neutral Swift package and specifications.
-It is not yet an iOS application. No production encryption, Tinode, BLE or file transfer is implemented.
+A SwiftUI iOS preview is available in [apps/ios](apps/ios/README.md); it uses sample data only. No production encryption, Tinode, BLE or file transfer is implemented.
 An isolated BitChat Noise experiment now validates pinned upstream vectors, tamper rejection,
 replay rejection and out-of-order packets. It is not linked into the application core.
 
