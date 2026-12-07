@@ -7,6 +7,8 @@ let package = Package(
     products: [.library(name: "KinlofolioCore", targets: ["KinlofolioCore"])],
     targets: [
         .target(name: "KinlofolioCore"),
+        .target(name: "BitChatNoiseExperiment"),
+        .testTarget(name: "BitChatNoiseExperimentTests", dependencies: ["BitChatNoiseExperiment"], resources: [.process("Fixtures")]),
         .testTarget(name: "KinlofolioCoreTests", dependencies: ["KinlofolioCore"])
     ]
 )

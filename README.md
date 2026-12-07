@@ -5,6 +5,8 @@ A private digital home for conversations, memories and documents across independ
 ## Status
 Phase 0 foundation. This repository contains a transport-neutral Swift package and specifications.
 It is not yet an iOS application. No production encryption, Tinode, BLE or file transfer is implemented.
+An isolated BitChat Noise experiment now validates pinned upstream vectors, tamper rejection,
+replay rejection and out-of-order packets. It is not linked into the application core.
 
 ## Build and test
 Install Swift 6 or later, then run:
@@ -25,4 +27,5 @@ Matrix remains a comparison candidate. Selection requires device, lifecycle and 
 - [Dependency review](docs/dependencies.md)
 
 Do not put private family content, credentials or device keys in this repository.
-Licensing is undecided; no upstream implementation has been copied.
+Kinlofolio's own licensing is undecided. Selected BitChat experimental code is reused under the
+upstream Unlicense; see [provenance and changes](ThirdParty/README.md).

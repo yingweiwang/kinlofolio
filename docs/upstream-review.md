@@ -31,3 +31,11 @@ Sources:
 - https://github.com/permissionlesstech/bitchat/blob/545ab86e450c0a0f2a45047b31452a0ec84794be/Package.swift
 - https://github.com/permissionlesstech/bitchat/blob/545ab86e450c0a0f2a45047b31452a0ec84794be/bitchat/Noise/NoiseSession.swift
 - https://github.com/permissionlesstech/bitchat/blob/545ab86e450c0a0f2a45047b31452a0ec84794be/bitchat/Services/Groups/GroupProtocol.swift
+
+## First extraction result
+NoiseProtocol.swift is isolated in BitChatNoiseExperiment with an explicit narrow scratch-memory dependency,
+no app logger, and a direct CryptoKit SHA-256 call replacing the upstream helper.
+Both pinned upstream vectors pass, including exact handshake/transport ciphertext and the supplied handshake hash.
+Additional tests reject tampering and replay and permit out-of-order packets exactly once.
+This does not validate NoiseSession, group protocol, storage, network adapters or real device behavior.
+See ThirdParty/README.md for exact provenance and changes.

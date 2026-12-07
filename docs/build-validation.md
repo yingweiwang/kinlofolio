@@ -18,3 +18,6 @@ The package currently has no third-party plugins or dependencies.
 These model tests do not establish device transport, encryption or archival reliability.
 
 The transport coordinator extension passed all nine local XCTest cases with zero failures.
+
+The isolated Noise experiment adds three passing tests; total local XCTest cases: 12, zero failures.
+The nine-test coordinator commit also passed GitHub Actions run 47842778303.
