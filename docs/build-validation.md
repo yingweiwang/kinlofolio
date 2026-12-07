@@ -27,3 +27,6 @@ This session additionally needed OTHER_SWIFT_FLAGS='-Xfrontend -disable-sandbox'
 nested macro sandbox could not start inside the workspace sandbox. This is a local command override,
 not a project setting. Simulator launch and real-device runtime have not been validated.
 All 12 tests also passed GitHub Actions run 47843124580.
+
+Tinode codec tests bring the local total to 16 XCTest cases with zero failures.
+The iOS preview and 12-test predecessor passed GitHub Actions run 47843718829.

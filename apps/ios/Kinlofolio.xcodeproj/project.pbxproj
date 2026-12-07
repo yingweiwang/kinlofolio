@@ -5,12 +5,12 @@
  objectVersion = 60;
  objects = {
  A00000000000000000000001 = {isa = PBXProject; attributes = {LastUpgradeCheck = 1600;}; buildConfigurationList = A00000000000000000000010; compatibilityVersion = "Xcode 15.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = A00000000000000000000002; packageReferences = (); productRefGroup = A00000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000004); };
- A00000000000000000000002 = {isa = PBXGroup; children = (A00000000000000000000005, A00000000000000000000040, A00000000000000000000041, A00000000000000000000042, A00000000000000000000003); sourceTree = "<group>";};
+ A00000000000000000000002 = {isa = PBXGroup; children = (A00000000000000000000005, A00000000000000000000040, A00000000000000000000041, A00000000000000000000042, A00000000000000000000046, A00000000000000000000003); sourceTree = "<group>";};
  A00000000000000000000003 = {isa = PBXGroup; children = (A00000000000000000000006); name = Products; sourceTree = "<group>";};
  A00000000000000000000004 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000011; buildPhases = (A00000000000000000000007, A00000000000000000000008, A00000000000000000000009); buildRules = (); dependencies = (); name = Kinlofolio; packageProductDependencies = (); productName = Kinlofolio; productReference = A00000000000000000000006; productType = "com.apple.product-type.application";};
  A00000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KinlofolioApp.swift; sourceTree = "<group>";};
  A00000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kinlofolio.app; sourceTree = BUILT_PRODUCTS_DIR;};
- A00000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000030, A00000000000000000000043, A00000000000000000000044, A00000000000000000000045); runOnlyForDeploymentPostprocessing = 0;};
+ A00000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000030, A00000000000000000000043, A00000000000000000000044, A00000000000000000000045, A00000000000000000000047); runOnlyForDeploymentPostprocessing = 0;};
  A00000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
  A00000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
  A00000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000012, A00000000000000000000013); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
@@ -26,6 +26,8 @@
  A00000000000000000000044 = {isa = PBXBuildFile; fileRef = A00000000000000000000041;};
  A00000000000000000000042 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../Sources/KinlofolioCore/TransferCoordinator.swift"; sourceTree = "<group>";};
  A00000000000000000000045 = {isa = PBXBuildFile; fileRef = A00000000000000000000042;};
+ A00000000000000000000046 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../Sources/KinlofolioCore/TinodeEnvelopeCodec.swift"; sourceTree = "<group>";};
+ A00000000000000000000047 = {isa = PBXBuildFile; fileRef = A00000000000000000000046;};
  };
  rootObject = A00000000000000000000001;
 }
