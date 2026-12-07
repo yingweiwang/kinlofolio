@@ -7,6 +7,8 @@ Evaluate selected BitChat crypto and nearby transport components behind Kinlofol
 Preserve upstream copyright and license notices, record exact revisions and modifications,
 and maintain an update strategy. Credit alone is not sufficient license compliance.
 
-No upstream code has been copied in the foundation commit. Adoption depends on license,
-security, lifecycle and interoperability review. Tinode remains the first relay candidate;
-Matrix remains the comparison candidate. This direction does not claim the integration works yet.
+The initial foundation contained no upstream code. A later isolated experiment reuses BitChat's
+NoiseProtocol.swift and pinned vector fixtures under its Unlicense; see ThirdParty/README.md.
+Production adoption still depends on security, lifecycle and interoperability review.
+Tinode remains the first relay candidate; Matrix remains the comparison candidate.
+The experiment does not demonstrate a complete encrypted messaging integration.
