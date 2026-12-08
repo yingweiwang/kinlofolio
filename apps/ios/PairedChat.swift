@@ -513,7 +513,8 @@ final class PairedChatModel {
             for delivery in history {
                 let message: PairedChatMessage?
                 do { message = try open(delivery.ciphertext, crypto: crypto) } catch { continue }
-                guard let message else { continue }
+                guard var message else { continue }
+                message.relayTimestamp = delivery.relayTimestamp
                 if accepted.insert(.init(id: message.id, outgoing: message.outgoing,
                                          senderDeviceID: message.senderDeviceID)).inserted {
                     messages.append(message)

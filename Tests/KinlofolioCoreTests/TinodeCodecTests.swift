@@ -22,6 +22,23 @@ final class TinodeCodecTests: XCTestCase {
         XCTAssertThrowsError(try TinodeEnvelopeCodec().decodeDelivery(packet, expectedTopic: "grpOther"))
     }
 
+    func testParsesOptionalRelayTimestampWithoutBlockingCiphertext() throws {
+        let codec = TinodeEnvelopeCodec()
+        let cases: [(String, Double?)] = [
+            (#""2024-01-01T00:00:00.125Z""#, 1_704_067_200.125),
+            (#""2024-01-01T01:00:00+01:00""#, 1_704_067_200),
+            (#""invalid""#, nil),
+            ("123", nil)
+        ]
+        for (timestamp, expected) in cases {
+            let json = #"{"data":{"topic":"grpFixture","seq":7,"content":{"version":1,"ciphertext":"AP8="},"ts":"#
+                + timestamp + "}}"
+            let packet = try codec.decodeDelivery(Data(json.utf8), expectedTopic: "grpFixture")
+            XCTAssertEqual(packet.relayTimestamp?.timeIntervalSince1970, expected)
+            XCTAssertEqual(packet.ciphertext, Data([0, 255]))
+        }
+    }
+
     func testRejectsInvalidVersionEncodingAndSequence() {
         for content in [
             #"{"version":2,"ciphertext":"AP8="}"#,

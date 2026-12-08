@@ -9,6 +9,7 @@ struct PairedChatMessage: Identifiable, Equatable {
     let outgoing: Bool
     let photo: Data?
     let senderDeviceID: UUID?
+    var relayTimestamp: Date? = nil
 
     init(id: UUID, text: String, outgoing: Bool, photo: Data? = nil, senderDeviceID: UUID? = nil) {
         self.id = id

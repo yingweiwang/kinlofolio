@@ -26,7 +26,24 @@ public struct TinodeEnvelopeCodec: Sendable {
             let topic: String
             let seq: Int
             let from: String?
+            let timestamp: Date?
             let content: Content
+
+            private enum CodingKeys: String, CodingKey { case topic, seq, from, ts, content }
+
+            init(from decoder: Decoder) throws {
+                let fields = try decoder.container(keyedBy: CodingKeys.self)
+                topic = try fields.decode(String.self, forKey: .topic)
+                seq = try fields.decode(Int.self, forKey: .seq)
+                from = try fields.decodeIfPresent(String.self, forKey: .from)
+                content = try fields.decode(Content.self, forKey: .content)
+                if let value = try? fields.decode(String.self, forKey: .ts) {
+                    timestamp = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value))
+                        ?? (try? Date.ISO8601FormatStyle().parse(value))
+                } else {
+                    timestamp = nil
+                }
+            }
         }
     }
 
@@ -63,6 +80,7 @@ public struct TinodeEnvelopeCodec: Sendable {
         public let topic: String
         public let sequence: Int
         public let relaySender: String?
+        public let relayTimestamp: Date?
         public let ciphertext: Data
     }
 
@@ -73,6 +91,7 @@ public struct TinodeEnvelopeCodec: Sendable {
         guard decoded.topic == expectedTopic, decoded.seq > 0, decoded.content.version == 1,
               let bytes = Data(base64Encoded: decoded.content.ciphertext), !bytes.isEmpty
         else { throw CodecError.invalidContent }
-        return UntrustedDelivery(topic: decoded.topic, sequence: decoded.seq, relaySender: decoded.from, ciphertext: bytes)
+        return UntrustedDelivery(topic: decoded.topic, sequence: decoded.seq, relaySender: decoded.from,
+                                 relayTimestamp: decoded.timestamp, ciphertext: bytes)
     }
 }

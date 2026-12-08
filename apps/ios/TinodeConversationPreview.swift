@@ -3,6 +3,7 @@ import UIKit
 
 struct TinodeConversationPreview: View {
     let messages: [PairedChatMessage]
+    @Environment(\.calendar) private var calendar
     @State private var openedPhoto: Photo?
 
     private struct Photo: Identifiable {
@@ -14,8 +15,16 @@ struct TinodeConversationPreview: View {
         LazyVStack(spacing: 3) {
             ForEach(messages.indices, id: \.self) { index in
                 let message = messages[index]
-                let continuesPrevious = index > 0 && sameSender(messages[index - 1], message)
-                let continuesNext = index + 1 < messages.count && sameSender(message, messages[index + 1])
+                let startsDay = index == 0 || !sameDay(messages[index - 1].relayTimestamp, message.relayTimestamp)
+                let continuesPrevious = !startsDay && sameSender(messages[index - 1], message)
+                let continuesNext = index + 1 < messages.count
+                    && sameDay(message.relayTimestamp, messages[index + 1].relayTimestamp)
+                    && sameSender(message, messages[index + 1])
+                if startsDay, let date = message.relayTimestamp {
+                    dayHeader(date)
+                        .padding(.top, index == 0 ? 0 : 9)
+                        .padding(.bottom, 4)
+                }
                 bubble(message, style: bubbleStyle(previous: continuesPrevious, next: continuesNext))
                     .padding(.top, index > 0 && !continuesPrevious ? 6 : 0)
                     .id(message.displayID)
@@ -36,6 +45,27 @@ struct TinodeConversationPreview: View {
         }
     }
 
+    private func sameDay(_ first: Date?, _ second: Date?) -> Bool {
+        guard let first, let second else { return first == nil && second == nil }
+        return calendar.isDate(first, inSameDayAs: second)
+    }
+
+    private func dayHeader(_ date: Date) -> some View {
+        Group {
+            if calendar.isDateInToday(date) {
+                Text("Today")
+            } else if calendar.isDateInYesterday(date) {
+                Text("Yesterday")
+            } else {
+                Text(date, format: .dateTime.month(.abbreviated).day().year())
+            }
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+        .accessibilityAddTraits(.isHeader)
+    }
+
     private func sameSender(_ first: PairedChatMessage, _ second: PairedChatMessage) -> Bool {
         first.outgoing == second.outgoing && first.senderDeviceID == second.senderDeviceID
     }
@@ -51,7 +81,7 @@ struct TinodeConversationPreview: View {
 
     private func bubble(_ message: PairedChatMessage, style: MessageBubbleDecorator.Style) -> some View {
         let bubble = TinodeBubbleShape(incoming: !message.outgoing, style: style)
-        return Group {
+        return VStack(alignment: .trailing, spacing: 3) {
             if let photo = message.photo, let image = UIImage(data: photo) {
                 Button {
                     openedPhoto = Photo(id: message.displayID, image: image)
@@ -72,6 +102,11 @@ struct TinodeConversationPreview: View {
                             UIPasteboard.general.string = message.text
                         }
                     }
+            }
+            if let date = message.relayTimestamp {
+                Text(date, style: .time)
+                    .font(.caption2)
+                    .foregroundStyle(message.outgoing ? Color.secondary : .white.opacity(0.86))
             }
         }
         .padding(.horizontal, 17)
