@@ -271,7 +271,7 @@ public class MsgGetMeta: CustomStringConvertible, Codable {
         self.what = parts.joined(separator: " ")
     }
 
-    func setData(since: Int?, before: Int?, limit: Int?) {
+    public func setData(since: Int?, before: Int?, limit: Int?) {
         if since != nil || before != nil || limit != nil {
             data = MetaGetData(since: since, before: before, limit: limit)
         }
@@ -389,7 +389,7 @@ public class MsgClientSub<Pu: Codable, Pr: Codable>: Codable {
     var topic: String?
     var set: MsgSetMeta<Pu, Pr>?
     var get: MsgGetMeta?
-    init(id: String?, topic: String?, set: MsgSetMeta<Pu, Pr>?, get: MsgGetMeta?) {
+    public init(id: String?, topic: String?, set: MsgSetMeta<Pu, Pr>?, get: MsgGetMeta?) {
         self.id = id
         self.topic = topic
         self.set = set
@@ -405,7 +405,7 @@ public class MsgClientGet: Codable {
     let sub: MetaGetSub?
     let data: MetaGetData?
 
-    init(id: String, topic: String, query: MsgGetMeta) {
+    public init(id: String, topic: String, query: MsgGetMeta) {
         self.id = id
         self.topic = topic
         self.what = query.what
@@ -472,14 +472,39 @@ public class MsgClientPub: Codable {
     let topic: String?
     let noecho: Bool?
     let head: [String: JSONValue]?
-    let content: Drafty?
+    private let content: Content?
+
+    private enum Content: Codable {
+        case drafty(Drafty)
+        case applicationDefined(JSONValue)
+
+        init(from decoder: Decoder) throws {
+            self = .applicationDefined(try JSONValue(from: decoder))
+        }
+
+        func encode(to encoder: Encoder) throws {
+            switch self {
+            case .drafty(let drafty): try drafty.encode(to: encoder)
+            case .applicationDefined(let value): try value.encode(to: encoder)
+            }
+        }
+    }
 
     init(id: String?, topic: String?, noecho: Bool?, head: [String: JSONValue]?, content: Drafty?) {
         self.id = id
         self.topic = topic
         self.noecho = noecho
         self.head = head
-        self.content = content
+        self.content = content.map(Content.drafty)
+    }
+
+    /// Carries an application-defined JSON value without Drafty transformation.
+    public init(id: String, topic: String, noecho: Bool, applicationContent: JSONValue) {
+        self.id = id
+        self.topic = topic
+        self.noecho = noecho
+        self.head = nil
+        self.content = .applicationDefined(applicationContent)
     }
 }
 

@@ -66,10 +66,13 @@ public actor TinodeRelaySession {
 
     #endif
 
+    #if !canImport(TinodeSDK)
     private struct TopicRequest: Encodable {
         let id: String
         let topic: String
     }
+
+    #endif
 
     private struct PrivateTopic: Encodable {
         let id: String
@@ -108,6 +111,7 @@ public actor TinodeRelaySession {
         let hard = true
     }
 
+    #if !canImport(TinodeSDK)
     private struct HistoryRequest: Encodable {
         struct Range: Encodable {
             let since: Int
@@ -120,6 +124,8 @@ public actor TinodeRelaySession {
         let what = "data"
         let data: Range
     }
+
+    #endif
 
     private struct Packet: Decodable {
         let ctrl: Control?
@@ -297,7 +303,7 @@ public actor TinodeRelaySession {
 
         guard signedIn, topic == nil else { throw Failure.incorrectState }
         let attachID = UUID().uuidString
-        _ = try await request("sub", body: TopicRequest(id: attachID, topic: "me"),
+        _ = try await request("sub", body: subscriptionRequest(id: attachID, topic: "me"),
                               id: attachID, acceptedCodes: [200, 304])
         let id = UUID().uuidString
         let bytes = try JSONEncoder().encode(Request(action: "get", body: Query(id: id)))
@@ -329,6 +335,14 @@ public actor TinodeRelaySession {
         }
     }
 
+    private func subscriptionRequest(id: String, topic: String) -> some Encodable {
+        #if canImport(TinodeSDK)
+        MsgClientSub<Int, Int>(id: id, topic: topic, set: nil, get: nil)
+        #else
+        TopicRequest(id: id, topic: topic)
+        #endif
+    }
+
     /// Attaches to an existing topic that has already granted the account access.
     public func attach(to topic: String) async throws {
         guard signedIn, self.topic == nil else { throw Failure.incorrectState }
@@ -339,7 +353,7 @@ public actor TinodeRelaySession {
         // Data for this topic can arrive before the subscription acknowledgement.
         self.topic = topic
         do {
-            let bytes = try JSONEncoder().encode(Request(action: "sub", body: TopicRequest(id: id, topic: topic)))
+            let bytes = try JSONEncoder().encode(Request(action: "sub", body: subscriptionRequest(id: id, topic: topic)))
             let reply = try await exchange(bytes, id: id)
             try validate(reply, acceptedCodes: [200])
             guard reply.topic == topic else { throw Failure.unexpectedReply }
@@ -408,9 +422,15 @@ public actor TinodeRelaySession {
         else { throw Failure.invalidHistoryRange }
 
         let id = UUID().uuidString
+        #if canImport(TinodeSDK)
+        let query = MsgGetMeta(tags: false)
+        query.setData(since: previous + 1, before: last + 1, limit: last - previous)
+        let historyRequest = MsgClientGet(id: id, topic: topic, query: query)
+        #else
         let range = HistoryRequest.Range(since: previous + 1, before: last + 1, limit: last - previous)
-        let request = HistoryRequest(id: id, topic: topic, data: range)
-        let bytes = try JSONEncoder().encode(Request(action: "get", body: request))
+        let historyRequest = HistoryRequest(id: id, topic: topic, data: range)
+        #endif
+        let bytes = try JSONEncoder().encode(Request(action: "get", body: historyRequest))
         try begin()
         defer { busy = false }
         let (reply, history) = try await bounded { relay in

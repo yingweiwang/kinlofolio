@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(TinodeSDK)
+import TinodeSDK
+#endif
 
 /// Small exploratory JSON adapter for Tinode's application-defined content.
 /// It does not open sockets, authenticate accounts or establish cryptographic trust.
@@ -8,13 +11,15 @@ public struct TinodeEnvelopeCodec: Sendable {
         let version: Int
         let ciphertext: String
     }
+    #if !canImport(TinodeSDK)
     private struct Publish: Encodable {
         let id: String
         let topic: String
         let noecho: Bool
         let content: Content
     }
-    private struct PublishPacket: Encodable { let pub: Publish }
+    #endif
+    private struct PublishPacket<Body: Encodable>: Encodable { let pub: Body }
     private struct Incoming: Decodable {
         let data: Item
         struct Item: Decodable {
@@ -35,8 +40,15 @@ public struct TinodeEnvelopeCodec: Sendable {
         guard isValidTopic(topic) else { throw CodecError.invalidTopic }
         guard !ciphertext.isEmpty else { throw CodecError.emptyCiphertext }
         guard ciphertext.count <= maxPacketBytes else { throw CodecError.packetTooLarge }
-        let packet = PublishPacket(pub: Publish(id: requestID.uuidString, topic: topic, noecho: !echo,
-            content: Content(version: 1, ciphertext: ciphertext.base64EncodedString())))
+        let content = ciphertext.base64EncodedString()
+        #if canImport(TinodeSDK)
+        let publish = MsgClientPub(id: requestID.uuidString, topic: topic, noecho: !echo,
+                                   applicationContent: .dict(["version": .int(1), "ciphertext": .string(content)]))
+        #else
+        let publish = Publish(id: requestID.uuidString, topic: topic, noecho: !echo,
+                              content: Content(version: 1, ciphertext: content))
+        #endif
+        let packet = PublishPacket(pub: publish)
         let encoded = try JSONEncoder().encode(packet)
         guard encoded.count <= maxPacketBytes else { throw CodecError.packetTooLarge }
         return encoded
