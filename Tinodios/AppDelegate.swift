@@ -225,6 +225,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func registerForVoip() {
+        guard Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil else { return }
         self.voipRegistry = PKPushRegistry(queue: nil)
         self.voipRegistry.delegate = self
         self.voipRegistry.desiredPushTypes = [.voIP]

@@ -34,8 +34,10 @@ class Cache {
             Cache.shared.timer.suspend()
             tinode.remoteAllListeners()
             tinode.logout()
-            Messaging.messaging().deleteToken { error in
-                Cache.log.debug("Failed to delete FCM token: %@", error.debugDescription)
+            if FirebaseApp.app() != nil {
+                Messaging.messaging().deleteToken { error in
+                    Cache.log.debug("Failed to delete FCM token: %@", error.debugDescription)
+                }
             }
             Cache.shared.tinodeInstance = nil
         }

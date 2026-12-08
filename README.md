@@ -106,3 +106,21 @@ More translations are welcome. See [instructions](https://github.com/tinode/chat
 
 ## Screenshots
 <img src="ios-contacts.png" alt="App screenshot - chat list" width="207" /> <img src="ios-chat.png" alt="App screenshot - conversation" width="207" /> <img src="ios-acc-personal.png" alt="App screenshot - account settings" width="207" /> <img src="ios-find-people.png" alt="App screenshot - find people" width="207" /> <img src="ios-forward-to.png" alt="App screenshot - forward message" width="207" /> <img src="ios-video-call.png" alt="App screenshot - video call" width="207" />
+
+## Kinlofolio test build
+
+This branch packages the upstream Tinode client as **Tinode Preview**
+(`ca.kinlofolio.tinode-preview`) so it can be installed beside Kinlofolio.
+Its database and credentials belong to the preview app. Use a test relay and
+test account for this build. Tinode's upstream client uses transport encryption
+and does not implement Kinlofolio's end-to-end encrypted message format.
+
+Run `pod install`, open `Tinodios.xcworkspace`, select the `Tinodios` scheme
+and sign the Debug build with your Apple development team for physical devices.
+The preview does not require Firebase configuration, and push notifications
+and the notification extension are disabled.
+
+On Apple Silicon, build the simulator target with `ARCHS=arm64`. The pinned
+WebRTC binary is missing an Intel simulator video-view symbol. When building
+from the command line, use `IPHONEOS_DEPLOYMENT_TARGET=17.0
+ENABLE_USER_SCRIPT_SANDBOXING=NO` with the CocoaPods workspace.

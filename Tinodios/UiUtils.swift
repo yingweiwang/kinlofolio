@@ -170,6 +170,7 @@ class UiUtils {
     }
 
     private static func setUpPushNotifications() {
+        guard Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil else { return }
         let application = UIApplication.shared
         let appDelegate = application.delegate as! AppDelegate
         guard !appDelegate.pushNotificationsConfigured else {

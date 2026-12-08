@@ -69,12 +69,10 @@ public class BaseDb {
 
     /// The init is private to ensure that the class is a singleton.
     private init() {
-        var documentsDirectory = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: BaseDb.kAppGroupId)!.absoluteString
-        if documentsDirectory.last! != "/" {
-            documentsDirectory.append("/")
-        }
-        self.pathToDatabase = documentsDirectory.appending("database.sqlite")
+        let fileManager = FileManager.default
+        let directory = fileManager.containerURL(forSecurityApplicationGroupIdentifier: BaseDb.kAppGroupId)
+            ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        self.pathToDatabase = directory.appendingPathComponent("database.sqlite").path
 
         do {
             self.db = try SQLite.Connection(self.pathToDatabase)
