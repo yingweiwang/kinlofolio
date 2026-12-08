@@ -63,6 +63,22 @@ final class PairedChatCryptoTests: XCTestCase {
         XCTAssertNil(try reader.openInvitation(writer.seal(invitation.encoded(), id: UUID())))
     }
 
+    func testReadReceiptRequiresThePeerAndTheSameConversation() throws {
+        let first = Curve25519.KeyAgreement.PrivateKey()
+        let second = Curve25519.KeyAgreement.PrivateKey()
+        let writer = PairedChatCrypto(local: first, peer: second.publicKey, topic: "grpPrivate")
+        let peer = PairedChatCrypto(local: second, peer: first.publicKey, topic: "grpPrivate")
+        let otherTopic = PairedChatCrypto(local: second, peer: first.publicKey, topic: "grpOther")
+        let sealed = try writer.sealReadReceipt(through: 27, id: UUID())
+
+        XCTAssertEqual(try peer.openPeerReadReceipt(sealed), 27)
+        XCTAssertNil(try writer.openPeerReadReceipt(sealed))
+        XCTAssertNil(try peer.open(sealed))
+        XCTAssertNil(try peer.openRecall(sealed))
+        XCTAssertThrowsError(try otherTopic.openPeerReadReceipt(sealed))
+        XCTAssertThrowsError(try writer.sealReadReceipt(through: 0, id: UUID()))
+    }
+
     func testRecallIsBoundToTheAuthenticatedSenderAndConversation() throws {
         let alice = Curve25519.KeyAgreement.PrivateKey()
         let bob = Curve25519.KeyAgreement.PrivateKey()

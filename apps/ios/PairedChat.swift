@@ -56,6 +56,8 @@ enum PairedChats {
         var outboxGeneration: UUID? = nil
         var hiddenMessageIDs: Set<String>? = nil
         var readThrough: Int? = 0
+        var receiptSentThrough: Int? = nil
+        var peerReadThrough: Int? = nil
         var id: String { topic }
     }
 
@@ -154,6 +156,26 @@ enum PairedChats {
         }) else { throw Failure.deletedChat }
         guard rooms[index].readThrough.map({ sequence > $0 }) ?? true else { return }
         rooms[index].readThrough = sequence
+        try save(rooms)
+    }
+
+    static func receiptPositions(in room: Room) throws -> (sent: Int, peer: Int) {
+        let saved = try rooms().first { $0.id == room.id && $0.ownerUsername == room.ownerUsername }
+        return (saved?.receiptSentThrough ?? 0, saved?.peerReadThrough ?? 0)
+    }
+
+    static func recordReceipt(through sequence: Int, received: Bool, in room: Room) throws {
+        var rooms = try savedRooms()
+        guard let index = rooms.firstIndex(where: {
+            $0.id == room.id && $0.ownerUsername == room.ownerUsername && $0.deleted != true
+        }) else { throw Failure.deletedChat }
+        let position = received ? rooms[index].peerReadThrough : rooms[index].receiptSentThrough
+        guard sequence > (position ?? 0) else { return }
+        if received {
+            rooms[index].peerReadThrough = sequence
+        } else {
+            rooms[index].receiptSentThrough = sequence
+        }
         try save(rooms)
     }
 
@@ -450,8 +472,9 @@ final class PairedChatModel {
     private(set) var status = ""
     private(set) var ready = false
     private(set) var sending = false
+    private(set) var peerReadThrough = 0
     private var syncing = false
-    private var viewing = false
+    private var viewingToken: UUID?
     private let room: PairedChats.Room
     private var cursor = 0
     private var accepted: Set<MessageKey> = []
@@ -464,8 +487,9 @@ final class PairedChatModel {
     init(room: PairedChats.Room) { self.room = room }
 
     func run(serverAllowed: Bool) async {
-        viewing = true
-        defer { viewing = false }
+        let token = UUID()
+        viewingToken = token
+        defer { if viewingToken == token { viewingToken = nil } }
         await refresh(serverAllowed: serverAllowed)
         guard serverAllowed else { return }
         while !Task.isCancelled {
@@ -591,16 +615,25 @@ final class PairedChatModel {
         try await PairedChats.publishPending(room: room, relay: relay, outbox: outbox)
 
         let tip = try await relay.latestSequence()
+        let privateChat = try !PairedChats.isGroup(room)
+        peerReadThrough = privateChat ? try PairedChats.receiptPositions(in: room).peer : 0
         // Get bounded pages to leave the UI responsive and limit work per refresh.
         for _ in 0..<8 where cursor < tip {
             let end = min(cursor + 16, tip)
             let history = try await relay.history(after: cursor, through: end)
             let hidden = try PairedChats.hiddenMessages(in: room)
             for delivery in history {
+                if privateChat, let receipt = try? crypto.openPeerReadReceipt(delivery.ciphertext),
+                   receipt < delivery.sequence, receipt > peerReadThrough {
+                    try PairedChats.recordReceipt(through: receipt, received: true, in: room)
+                    peerReadThrough = receipt
+                    continue
+                }
                 let message: PairedChatMessage?
                 do { message = try open(delivery.ciphertext, crypto: crypto) } catch { continue }
                 guard var message, !hidden.contains(message.displayID) else { continue }
                 message.relayTimestamp = delivery.relayTimestamp
+                message.relaySequence = delivery.sequence
                 if accepted.insert(.init(id: message.id, outgoing: message.outgoing,
                                          senderDeviceID: message.senderDeviceID)).inserted {
                     messages.append(message)
@@ -612,7 +645,23 @@ final class PairedChatModel {
         }
         let hidden = try PairedChats.hiddenMessages(in: room)
         messages.removeAll { hidden.contains($0.displayID) }
+        let viewing = viewingToken != nil && !Task.isCancelled
         if viewing, cursor > 0 || tip == 0 { try PairedChats.markRead(through: cursor, in: room) }
+        if viewing, privateChat {
+            try await publishReadReceipt(relay: relay, crypto: crypto, outbox: outbox)
+        }
+    }
+
+    private func publishReadReceipt(relay: TinodeRelaySession, crypto: PairedChatCrypto, outbox: RelayOutbox)
+        async throws {
+        let newestIncoming = messages.lazy.filter { !$0.outgoing }.compactMap(\.relaySequence).max() ?? 0
+        let sent = try PairedChats.receiptPositions(in: room).sent
+        guard newestIncoming > sent else { return }
+        let id = UUID()
+        let ciphertext = try crypto.sealReadReceipt(through: newestIncoming, id: id)
+        try outbox.enqueue(.init(id: crypto.outboxID(messageID: id), topic: room.topic, ciphertext: ciphertext))
+        try PairedChats.recordReceipt(through: newestIncoming, received: false, in: room)
+        try await PairedChats.publishPending(room: room, relay: relay, outbox: outbox)
     }
 
     private func open(_ bytes: Data, crypto: PairedChatCrypto) throws -> PairedChatMessage? {

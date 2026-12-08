@@ -3,6 +3,7 @@ import UIKit
 
 struct TinodeConversationPreview: View {
     let messages: [PairedChatMessage]
+    let peerReadThrough: Int
     let onReply: (PairedChatMessage) -> Void
     let onForward: (PairedChatMessage) -> Void
     let onRecall: (PairedChatMessage) -> Void
@@ -117,10 +118,15 @@ struct TinodeConversationPreview: View {
                     .textSelection(.enabled)
                     .accessibilityLabel(message.outgoing ? "You: \(message.text)" : "Received: \(message.text)")
             }
-            if let date = message.relayTimestamp {
-                Text(date, style: .time)
-                    .font(.caption2)
-                    .foregroundStyle(message.outgoing ? Color.secondary : .white.opacity(0.86))
+            if message.relayTimestamp != nil || message.outgoing {
+                HStack(spacing: 4) {
+                    if let date = message.relayTimestamp { Text(date, style: .time) }
+                    if let status = message.deliveryStatus(peerReadThrough: peerReadThrough) {
+                        MessageDeliveryIndicator(status: status)
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(message.outgoing ? Color.secondary : .white.opacity(0.86))
             }
         }
         .padding(.horizontal, 17)
@@ -135,6 +141,27 @@ struct TinodeConversationPreview: View {
                         Color(red: 0.12, green: 0.43, blue: 0.27), in: bubble)
         .padding(message.outgoing ? .leading : .trailing, 44)
         .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
+    }
+}
+
+enum MessageDeliveryStatus {
+    case sent, read
+}
+
+extension PairedChatMessage {
+    func deliveryStatus(peerReadThrough: Int) -> MessageDeliveryStatus? {
+        guard outgoing, let relaySequence else { return nil }
+        return relaySequence <= peerReadThrough ? .read : .sent
+    }
+}
+
+struct MessageDeliveryIndicator: View {
+    let status: MessageDeliveryStatus
+
+    var body: some View {
+        Image(systemName: status == .read ? "checkmark.circle.fill" : "checkmark")
+            .foregroundStyle(status == .read ? Color.accentColor : .secondary)
+            .accessibilityLabel(status == .read ? "Read" : "Sent to relay")
     }
 }
 

@@ -10,6 +10,7 @@ struct PairedChatMessage: Identifiable, Equatable {
     let photo: Data?
     let senderDeviceID: UUID?
     var relayTimestamp: Date? = nil
+    var relaySequence: Int? = nil
 
     init(id: UUID, text: String, outgoing: Bool, photo: Data? = nil, senderDeviceID: UUID? = nil) {
         self.id = id
@@ -121,6 +122,21 @@ struct PairedChatCrypto {
         else { return nil }
         return ChatRecall(messageID: id, outgoing: envelope.sender == Self.name(local.publicKey),
                           senderDeviceID: nil)
+    }
+
+    func sealReadReceipt(through sequence: Int, id: UUID) throws -> Data {
+        guard (1...Int(Int32.max)).contains(sequence) else { throw Failure.invalidMessage }
+        return try seal(Data(String(sequence).utf8), id: id, version: 5)
+    }
+
+    func openPeerReadReceipt(_ bytes: Data) throws -> Int? {
+        guard let envelope = envelope(bytes, versions: 5...5),
+              envelope.sender == Self.name(peer),
+              let clear = try open(envelope, limit: 10),
+              let sequence = Int(String(decoding: clear, as: UTF8.self)),
+              (1...Int(Int32.max)).contains(sequence)
+        else { return nil }
+        return sequence
     }
 
     private func seal(_ source: Data, id: UUID, version: Int) throws -> Data {

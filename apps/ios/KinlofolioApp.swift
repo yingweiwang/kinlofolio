@@ -457,6 +457,7 @@ private struct PairedChatView: View {
     let active: Bool
     let onRename: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showingSettings = false
     @State private var deleted = false
     @State private var chat: PairedChatModel
@@ -479,6 +480,11 @@ private struct PairedChatView: View {
         self.active = active
         self.onRename = onRename
         _chat = State(initialValue: PairedChatModel(room: room))
+    }
+
+    private struct ChatSyncState: Equatable {
+        let visible: Bool
+        let relay: Bool
     }
 
     private var usesTinodePreview: Bool { tinodePreviewTopic == room.topic }
@@ -629,8 +635,8 @@ private struct PairedChatView: View {
                 }
             }
         }
-        .task(id: active && serverAllowed) {
-            guard active else { return }
+        .task(id: ChatSyncState(visible: active && scenePhase == .active, relay: serverAllowed)) {
+            guard active, scenePhase == .active else { return }
             await chat.run(serverAllowed: serverAllowed)
         }
         .task(id: active && serverAllowed ? submission : nil) {
@@ -701,7 +707,8 @@ private struct PairedChatView: View {
                             .padding(.top, 30)
                     }
                     if usesTinodePreview {
-                        TinodeConversationPreview(messages: chat.messages, onReply: reply, onForward: forward,
+                        TinodeConversationPreview(messages: chat.messages, peerReadThrough: chat.peerReadThrough,
+                                                  onReply: reply, onForward: forward,
                                                   onRecall: recall, canRecall: canRecall, onDelete: delete)
                     } else {
                         ForEach(chat.messages, id: \.displayID) { message in
@@ -721,7 +728,7 @@ private struct PairedChatView: View {
 
     private func standardMessageRow(_ message: PairedChatMessage) -> some View {
         let recallAction: ((PairedChatMessage) -> Void)? = canRecall(message) ? { recall($0) } : nil
-        return Group {
+        return VStack(alignment: .trailing, spacing: 4) {
             if let photo = message.photo, let image = UIImage(data: photo) {
                 Image(uiImage: image)
                     .resizable().scaledToFit()
@@ -729,6 +736,9 @@ private struct PairedChatView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10))
             } else {
                 Text(message.text).textSelection(.enabled)
+            }
+            if let status = message.deliveryStatus(peerReadThrough: chat.peerReadThrough) {
+                MessageDeliveryIndicator(status: status).font(.caption2)
             }
         }
         .padding(12)
