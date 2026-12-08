@@ -55,6 +55,7 @@ enum PairedChats {
         var deleted: Bool? = nil
         var outboxGeneration: UUID? = nil
         var hiddenMessageIDs: Set<String>? = nil
+        var readThrough: Int? = 0
         var id: String { topic }
     }
 
@@ -142,6 +143,20 @@ enum PairedChats {
         try save(rooms)
     }
 
+    static func readPosition(in room: Room) throws -> Int? {
+        try rooms().first { $0.id == room.id && $0.ownerUsername == room.ownerUsername }?.readThrough
+    }
+
+    static func markRead(through sequence: Int, in room: Room) throws {
+        var rooms = try savedRooms()
+        guard let index = rooms.firstIndex(where: {
+            $0.id == room.id && $0.ownerUsername == room.ownerUsername && $0.deleted != true
+        }) else { throw Failure.deletedChat }
+        guard rooms[index].readThrough.map({ sequence > $0 }) ?? true else { return }
+        rooms[index].readThrough = sequence
+        try save(rooms)
+    }
+
     static func hiddenMessages(in room: Room) throws -> Set<String> {
         try rooms().first { $0.id == room.id && $0.ownerUsername == room.ownerUsername }?.hiddenMessageIDs ?? []
     }
@@ -211,6 +226,24 @@ enum PairedChats {
             try GroupChatMembership.forwardNameIfRosterChanged(name, from: revision, room: room, identity: identity)
         }
         return content
+    }
+
+    static func openMessageFrame(_ bytes: Data, room: Room, crypto: PairedChatCrypto, identity: TestDeviceIdentity)
+        throws -> PairedChatMessage? {
+        switch try openGroupFrame(bytes, room: room, identity: identity) {
+        case .message(let message): return message
+        case .recall(let recall):
+            try hideMessage(recall.displayID, in: room)
+            return nil
+        case .rename: return nil
+        case nil: break
+        }
+        guard room.kind != .group else { return nil }
+        if let recall = try crypto.openRecall(bytes) {
+            try hideMessage(recall.displayID, in: room)
+            return nil
+        }
+        return try crypto.open(bytes)
     }
 
     static func delete(_ room: Room) throws {
@@ -418,6 +451,7 @@ final class PairedChatModel {
     private(set) var ready = false
     private(set) var sending = false
     private var syncing = false
+    private var viewing = false
     private let room: PairedChats.Room
     private var cursor = 0
     private var accepted: Set<MessageKey> = []
@@ -430,6 +464,8 @@ final class PairedChatModel {
     init(room: PairedChats.Room) { self.room = room }
 
     func run(serverAllowed: Bool) async {
+        viewing = true
+        defer { viewing = false }
         await refresh(serverAllowed: serverAllowed)
         guard serverAllowed else { return }
         while !Task.isCancelled {
@@ -441,6 +477,29 @@ final class PairedChatModel {
     func deleteForMe(_ message: PairedChatMessage) throws {
         try PairedChats.hideMessage(message.displayID, in: room)
         messages.removeAll { $0.displayID == message.displayID }
+    }
+
+    func recall(_ message: PairedChatMessage, serverAllowed: Bool) async throws {
+        guard serverAllowed, message.outgoing, messages.contains(where: { $0.displayID == message.displayID })
+        else { throw PairedChats.Failure.invalidCode }
+        let (_, crypto, outbox) = try configuration()
+        let id = UUID()
+        if let state = try GroupChatMembership.load(room) {
+            let sender = GroupChatCrypto.deviceID(for: crypto.local.publicKey.rawRepresentation)
+            guard message.senderDeviceID == sender, let roster = try GroupChatMembership.latest(state, room: room)
+            else { throw GroupChatMembership.Failure.awaitingRoster }
+            let copies = try GroupChatCrypto.seal(room: room.topic, text: "", recalledMessage: message.id,
+                                                  messageID: id, senderDeviceID: sender, using: crypto.local, roster: roster)
+            try outbox.enqueue(copies.map {
+                .init(id: crypto.outboxID(messageID: GroupChatCrypto.queueID(messageID: id, recipient: $0.recipient)),
+                      topic: room.topic, ciphertext: $0.bytes)
+            })
+        } else {
+            let ciphertext = try crypto.sealRecall(for: message.id, id: id)
+            try outbox.enqueue(.init(id: crypto.outboxID(messageID: id), topic: room.topic, ciphertext: ciphertext))
+        }
+        try deleteForMe(message)
+        await refresh(serverAllowed: true)
     }
 
     func forward(_ message: PairedChatMessage, serverAllowed: Bool) async -> Bool {
@@ -548,16 +607,17 @@ final class PairedChatModel {
                 }
             }
             cursor = end
+            let hiddenAfterPage = try PairedChats.hiddenMessages(in: room)
+            messages.removeAll { hiddenAfterPage.contains($0.displayID) }
         }
+        let hidden = try PairedChats.hiddenMessages(in: room)
+        messages.removeAll { hidden.contains($0.displayID) }
+        if viewing, cursor > 0 || tip == 0 { try PairedChats.markRead(through: cursor, in: room) }
     }
 
     private func open(_ bytes: Data, crypto: PairedChatCrypto) throws -> PairedChatMessage? {
         let identity = try TestDeviceIdentity.loadOrCreate()
-        if case let .message(message) = try PairedChats.openGroupFrame(bytes, room: room, identity: identity) {
-            return message
-        }
-        if room.kind == .group { return nil }
-        return try crypto.open(bytes)
+        return try PairedChats.openMessageFrame(bytes, room: room, crypto: crypto, identity: identity)
     }
 
     private func description(of error: any Error) -> String {
@@ -569,6 +629,9 @@ final class PairedChatModel {
 @Observable
 final class ChatInvitationInbox {
     private(set) var invitations: [String: ChatQRCode] = [:]
+    private(set) var unread: [String: Int] = [:]
+    private var unreadPositions: [String: [String: Int]] = [:]
+    private var seenMessages: [String: Set<String>] = [:]
     private(set) var error: String?
     private var cursors: [String: Int] = [:]
     private var contactCursors: [String: Int] = [:]
@@ -598,6 +661,9 @@ final class ChatInvitationInbox {
         if account?.username != username {
             username = account?.username
             invitations = [:]
+            unread = [:]
+            unreadPositions = [:]
+            seenMessages = [:]
             cursors = [:]
             contactCursors = [:]
         }
@@ -605,7 +671,11 @@ final class ChatInvitationInbox {
         let rooms = try PairedChats.rooms().filter { $0.ownerUsername == account.username }
         let known = try PairedChats.invitationTopics(for: account.username)
         for topic in known { remove(topic) }
-        let channels = rooms.filter { $0.peerUserID != nil || $0.kind == .group }
+        let activeTopics = Set(rooms.map(\.topic))
+        unread = unread.filter { activeTopics.contains($0.key) }
+        unreadPositions = unreadPositions.filter { activeTopics.contains($0.key) }
+        seenMessages = seenMessages.filter { activeTopics.contains($0.key) }
+        let channels = rooms
         let identity = try TestDeviceIdentity.loadOrCreate()
         var failure: (any Error)?
         for channel in channels {
@@ -676,14 +746,22 @@ final class ChatInvitationInbox {
         let outbox = RelayOutbox(directory: PairedChats.outboxDirectory(for: channel, crypto: crypto))
         try await PairedChats.publishPending(room: channel, relay: relay, outbox: outbox)
         let tip = try await relay.latestSequence()
+        if try PairedChats.readPosition(in: channel) == nil {
+            try PairedChats.markRead(through: tip, in: channel)
+        }
+        let readThrough = try PairedChats.readPosition(in: channel) ?? tip
         var cursor = cursors[channel.topic, default: 0]
+        var positions = unreadPositions[channel.topic, default: [:]]
+        var seen = seenMessages[channel.topic, default: []]
         for _ in 0..<8 where cursor < tip {
             let end = min(cursor + 16, tip)
             let history = try await relay.history(after: cursor, through: end)
             try Task.checkCancellation()
             for item in history {
-                if channel.kind != .privateChat {
-                    _ = try? PairedChats.openGroupFrame(item.ciphertext, room: channel, identity: identity)
+                if let message = try? PairedChats.openMessageFrame(item.ciphertext, room: channel, crypto: crypto,
+                                                                   identity: identity),
+                   !message.outgoing, seen.insert(message.displayID).inserted, item.sequence > readThrough {
+                    positions[message.displayID] = item.sequence
                 }
                 guard channel.kind != .group, let code = try? crypto.openInvitation(item.ciphertext),
                       code.kind == .groupInvitation, let topic = code.topic,
@@ -694,6 +772,13 @@ final class ChatInvitationInbox {
             }
             cursor = end
             cursors[channel.topic] = end
+            unreadPositions[channel.topic] = positions
+            seenMessages[channel.topic] = seen
         }
+        let latestRead = try PairedChats.readPosition(in: channel) ?? tip
+        let hidden = try PairedChats.hiddenMessages(in: channel)
+        positions = positions.filter { $0.value > latestRead && !hidden.contains($0.key) }
+        unreadPositions[channel.topic] = positions
+        unread[channel.topic] = positions.count
     }
 }

@@ -32,6 +32,30 @@ final class GroupChatCryptoTests: XCTestCase {
         XCTAssertLessThan(earlier, name)
     }
 
+    func testGroupRecallTargetsOnlyMessagesFromTheAuthenticatedSender() throws {
+        let authority = Curve25519.Signing.PrivateKey()
+        let keys = (0..<3).map { _ in Curve25519.KeyAgreement.PrivateKey() }
+        let topic = "grpRecall"
+        let id = GroupChatCrypto.groupID(for: topic)
+        let devices = keys.map { key in
+            let bytes = key.publicKey.rawRepresentation
+            return SignedDeviceRoster.Device(accountID: UUID(), deviceID: GroupChatCrypto.deviceID(for: bytes),
+                                             encryptionKey: bytes)
+        }
+        let signed = try SignedDeviceRoster.sign(groupID: id, revision: 1, devices: devices, using: authority)
+        let roster = try SignedDeviceRoster.verify(signed, groupID: id, authority: authority.publicKey)
+        let target = UUID()
+        let copies = try GroupChatCrypto.seal(room: topic, text: "", recalledMessage: target, messageID: UUID(),
+                                              senderDeviceID: devices[1].deviceID, using: keys[1], roster: roster)
+        let copy = try XCTUnwrap(copies.first { $0.recipient == devices[2].deviceID })
+        guard case let .recall(recall) = try GroupChatCrypto.openContent(copy.bytes, room: topic,
+            deviceID: devices[2].deviceID, using: keys[2], roster: roster) else { return XCTFail("Missing recall") }
+        XCTAssertEqual(recall.displayID, "\(target.uuidString)|\(devices[1].deviceID.uuidString)")
+        XCTAssertNotEqual(recall.displayID, "\(target.uuidString)|\(devices[0].deviceID.uuidString)")
+        XCTAssertNil(try GroupChatCrypto.open(copy.bytes, room: topic, deviceID: devices[2].deviceID,
+                                              using: keys[2], roster: roster))
+    }
+
     func testJoiningMemberCannotOpenEarlierMessages() throws {
         let owner = Curve25519.Signing.PrivateKey()
         let sender = Curve25519.KeyAgreement.PrivateKey()

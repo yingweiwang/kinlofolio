@@ -3,7 +3,10 @@ import UIKit
 
 struct TinodeConversationPreview: View {
     let messages: [PairedChatMessage]
+    let onReply: (PairedChatMessage) -> Void
     let onForward: (PairedChatMessage) -> Void
+    let onRecall: (PairedChatMessage) -> Void
+    let canRecall: (PairedChatMessage) -> Bool
     let onDelete: (PairedChatMessage) -> Void
     @Environment(\.calendar) private var calendar
     @State private var openedPhoto: Photo?
@@ -81,6 +84,20 @@ struct TinodeConversationPreview: View {
         }
     }
 
+    @ViewBuilder
+    private func messageText(_ text: String) -> some View {
+        if text.hasPrefix("> "), let split = text.range(of: "\n\n") {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(text[text.index(text.startIndex, offsetBy: 2)..<split.lowerBound])
+                    .font(.caption.weight(.semibold))
+                    .opacity(0.83)
+                Text(text[split.upperBound...])
+            }
+        } else {
+            Text(text)
+        }
+    }
+
     private func bubble(_ message: PairedChatMessage, style: MessageBubbleDecorator.Style) -> some View {
         let bubble = TinodeBubbleShape(incoming: !message.outgoing, style: style)
         return VStack(alignment: .trailing, spacing: 3) {
@@ -96,7 +113,7 @@ struct TinodeConversationPreview: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(message.outgoing ? "Open your photo" : "Open received photo")
             } else {
-                Text(message.text)
+                messageText(message.text)
                     .textSelection(.enabled)
                     .accessibilityLabel(message.outgoing ? "You: \(message.text)" : "Received: \(message.text)")
             }
@@ -109,7 +126,8 @@ struct TinodeConversationPreview: View {
         .padding(.horizontal, 17)
         .padding(.vertical, 8)
         .contextMenu {
-            ChatMessageMenu(message: message, onForward: onForward, onDelete: onDelete)
+            ChatMessageMenu(message: message, onReply: onReply, onForward: onForward,
+                            onRecall: canRecall(message) ? onRecall : nil, onDelete: onDelete)
         }
         .frame(minHeight: 36)
         .foregroundStyle(message.outgoing ? Color.primary : .white)

@@ -20,6 +20,14 @@ struct PairedChatMessage: Identifiable, Equatable {
     }
 }
 
+struct ChatRecall: Equatable {
+    let messageID: UUID
+    let outgoing: Bool
+    let senderDeviceID: UUID?
+
+    var displayID: String { "\(messageID.uuidString)|\(senderDeviceID?.uuidString ?? String(outgoing))" }
+}
+
 struct PairedChatCrypto {
     struct Box: Codable {
         let recipient: String
@@ -100,6 +108,19 @@ struct PairedChatCrypto {
               let text = String(data: cleartext, encoding: .utf8)
         else { return nil }
         return try ChatQRCode.decode(text)
+    }
+
+    func sealRecall(for target: UUID, id: UUID) throws -> Data {
+        try seal(Data(target.uuidString.utf8), id: id, version: 4)
+    }
+
+    func openRecall(_ bytes: Data) throws -> ChatRecall? {
+        guard let envelope = envelope(bytes, versions: 4...4),
+              let clear = try open(envelope, limit: 36),
+              let id = UUID(uuidString: String(decoding: clear, as: UTF8.self))
+        else { return nil }
+        return ChatRecall(messageID: id, outgoing: envelope.sender == Self.name(local.publicKey),
+                          senderDeviceID: nil)
     }
 
     private func seal(_ source: Data, id: UUID, version: Int) throws -> Data {

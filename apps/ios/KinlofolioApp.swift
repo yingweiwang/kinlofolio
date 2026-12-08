@@ -151,6 +151,7 @@ private struct PairedChatsView: View {
             ForEach(rooms) { room in
                 NavigationLink(value: room.id) {
                     Label(room.title, systemImage: "lock.bubble")
+                        .badge(inbox.unread[room.topic, default: 0])
                 }
             }
             if let errorMessage { Text(errorMessage).foregroundStyle(.secondary) }
@@ -467,6 +468,9 @@ private struct PairedChatView: View {
     @State private var photoError: String?
     @State private var pendingDeletion: PairedChatMessage?
     @State private var pendingForward: PairedChatMessage?
+    @State private var pendingRecall: PairedChatMessage?
+    @State private var replyParent: PairedChatMessage?
+    @FocusState private var composerFocused: Bool
     @State private var messageActionStatus: String?
 
     init(room: PairedChats.Room, serverAllowed: Bool, active: Bool, onRename: @escaping () -> Void) {
@@ -507,21 +511,36 @@ private struct PairedChatView: View {
                 .padding(.horizontal)
             }
 
+            if let replyParent {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrowshape.turn.up.left")
+                    Text(replyExcerpt(replyParent)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Cancel reply", systemImage: "xmark.circle") { self.replyParent = nil }
+                        .labelStyle(.iconOnly)
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal)
+                .padding(.top, 6)
+            }
+
             HStack(alignment: .bottom, spacing: 12) {
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                     Image(systemName: usesTinodePreview ? "plus" : "photo")
                         .padding(6)
                 }
                 .accessibilityLabel("Choose photo")
-                .disabled(preparingPhoto || chat.sending || submission != nil)
+                .disabled(preparingPhoto || chat.sending || submission != nil || replyParent != nil)
                 if usesTinodePreview {
                     TextField("Message", text: $draft, axis: .vertical)
+                        .focused($composerFocused)
                         .lineLimit(1...4)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 16))
                 } else {
                     TextField("Message", text: $draft, axis: .vertical)
+                        .focused($composerFocused)
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(1...4)
                 }
@@ -537,7 +556,7 @@ private struct PairedChatView: View {
                 .accessibilityLabel(photo == nil ? "Send message" : "Send photo")
                 .disabled(!serverAllowed || !chat.ready || chat.sending || submission != nil ||
                           preparingPhoto || (photo == nil &&
-                          (message.isEmpty || message.utf8.count > PairedChatCrypto.maximumTextBytes)))
+                          (message.isEmpty || composedMessage.utf8.count > PairedChatCrypto.maximumTextBytes)))
             }
             .padding()
             .background(.bar)
@@ -575,6 +594,19 @@ private struct PairedChatView: View {
         } message: { _ in
             Text("This removes the message from this device’s chat history.")
         }
+        .alert("Recall message for everyone?", isPresented: Binding(
+            get: { pendingRecall != nil }, set: { if !$0 { pendingRecall = nil } }
+        ), presenting: pendingRecall) { message in
+            Button("Recall", role: .destructive) {
+                Task {
+                    do { try await chat.recall(message, serverAllowed: serverAllowed) }
+                    catch { messageActionStatus = error.localizedDescription }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The message will disappear from updated Kinlofolio chats when they sync. Saved copies may still exist.")
+        }
         .task(id: selectedPhoto) {
             guard let item = selectedPhoto else { return }
             preparingPhoto = true
@@ -609,11 +641,41 @@ private struct PairedChatView: View {
                     self.photo = nil
                 }
             } else {
-                let text = message
-                if await chat.send(text, serverAllowed: true), message == text { draft = "" }
+                let text = composedMessage
+                if await chat.send(text, serverAllowed: true), composedMessage == text {
+                    draft = ""
+                    replyParent = nil
+                }
             }
             submission = nil
         }
+    }
+
+    private func reply(_ message: PairedChatMessage) {
+        photo = nil
+        selectedPhoto = nil
+        replyParent = message
+        composerFocused = true
+    }
+
+    private func replyExcerpt(_ message: PairedChatMessage) -> String {
+        if message.photo != nil { return "Photo" }
+        let lines = message.text.split(whereSeparator: \.isNewline)
+        return String((lines.first { !$0.hasPrefix("> ") } ?? "").prefix(160))
+    }
+
+    private var composedMessage: String {
+        guard let replyParent else { return message }
+        return "> \(replyExcerpt(replyParent))\n\n\(message)"
+    }
+
+    private func canRecall(_ message: PairedChatMessage) -> Bool {
+        guard serverAllowed, message.outgoing else { return false }
+        return message.senderDeviceID != nil || ((try? PairedChats.isGroup(room)) == false)
+    }
+
+    private func recall(_ message: PairedChatMessage) {
+        pendingRecall = message
     }
 
     private func forward(_ message: PairedChatMessage) {
@@ -639,29 +701,11 @@ private struct PairedChatView: View {
                             .padding(.top, 30)
                     }
                     if usesTinodePreview {
-                        TinodeConversationPreview(messages: chat.messages, onForward: forward, onDelete: delete)
+                        TinodeConversationPreview(messages: chat.messages, onReply: reply, onForward: forward,
+                                                  onRecall: recall, canRecall: canRecall, onDelete: delete)
                     } else {
                         ForEach(chat.messages, id: \.displayID) { message in
-                            Group {
-                                if let photo = message.photo, let image = UIImage(data: photo) {
-                                    Image(uiImage: image)
-                                        .resizable().scaledToFit()
-                                        .frame(maxWidth: 260, maxHeight: 300)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                                } else {
-                                    Text(message.text).textSelection(.enabled)
-                                }
-                            }
-                            .padding(12)
-                            .background(message.outgoing ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12),
-                                        in: RoundedRectangle(cornerRadius: 15))
-                            .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
-                            .contextMenu {
-                                ChatMessageMenu(message: message, onForward: forward, onDelete: delete)
-                            }
-                            .accessibilityLabel(message.outgoing
-                                ? "You: \(message.photo == nil ? message.text : "Photo")"
-                                : "Paired device: \(message.photo == nil ? message.text : "Photo")")
+                            standardMessageRow(message)
                         }
                     }
                     Color.clear.frame(height: 1).id("latest-message")
@@ -674,6 +718,31 @@ private struct PairedChatView: View {
             }
         }
     }
+
+    private func standardMessageRow(_ message: PairedChatMessage) -> some View {
+        let recallAction: ((PairedChatMessage) -> Void)? = canRecall(message) ? { recall($0) } : nil
+        return Group {
+            if let photo = message.photo, let image = UIImage(data: photo) {
+                Image(uiImage: image)
+                    .resizable().scaledToFit()
+                    .frame(maxWidth: 260, maxHeight: 300)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            } else {
+                Text(message.text).textSelection(.enabled)
+            }
+        }
+        .padding(12)
+        .background(message.outgoing ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: 15))
+        .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
+        .contextMenu {
+            ChatMessageMenu(message: message, onReply: reply, onForward: forward,
+                            onRecall: recallAction, onDelete: delete)
+        }
+        .accessibilityLabel(message.outgoing
+            ? "You: \(message.photo == nil ? message.text : "Photo")"
+            : "Paired device: \(message.photo == nil ? message.text : "Photo")")
+    }
 }
 
 extension PairedChatMessage {
@@ -682,14 +751,20 @@ extension PairedChatMessage {
 
 struct ChatMessageMenu: View {
     let message: PairedChatMessage
+    let onReply: (PairedChatMessage) -> Void
     let onForward: (PairedChatMessage) -> Void
+    let onRecall: ((PairedChatMessage) -> Void)?
     let onDelete: (PairedChatMessage) -> Void
 
     var body: some View {
         if !message.text.isEmpty {
             Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.text }
         }
+        Button("Reply", systemImage: "arrowshape.turn.up.left") { onReply(message) }
         Button("Forward", systemImage: "arrowshape.turn.up.right") { onForward(message) }
+        if let onRecall {
+            Button("Recall", systemImage: "arrow.uturn.backward", role: .destructive) { onRecall(message) }
+        }
         Button("Delete for me", systemImage: "trash", role: .destructive) { onDelete(message) }
     }
 }

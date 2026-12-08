@@ -27,6 +27,7 @@ struct GroupChatCrypto {
         let text: String
         let photo: Data?
         var sharedName: SharedName? = nil
+        var recalledMessage: UUID? = nil
     }
 
     struct Frame: Codable {
@@ -82,13 +83,16 @@ struct GroupChatCrypto {
     private static let format = "kinlofolio-group-chat-v1"
 
     static func seal(
-        room: String, text: String, photo: Data? = nil, sharedName: SharedName? = nil,
+        room: String, text: String, photo: Data? = nil, sharedName: SharedName? = nil, recalledMessage: UUID? = nil,
         messageID: UUID, senderDeviceID: UUID,
         using key: Curve25519.KeyAgreement.PrivateKey, roster: SignedDeviceRoster.VerifiedSnapshot
     ) throws -> [(recipient: UUID, bytes: Data)] {
         guard TinodeEnvelopeCodec().isValidTopic(room), roster.groupID == groupID(for: room)
         else { throw Failure.incompatibleRoom }
-        if let sharedName {
+        if recalledMessage != nil {
+            guard recalledMessage != messageID, sharedName == nil, text.isEmpty, photo == nil
+            else { throw Failure.invalidContent }
+        } else if let sharedName {
             guard sharedName.isValid, sharedName.id == messageID, text.isEmpty, photo == nil
             else { throw Failure.invalidContent }
         } else {
@@ -99,7 +103,9 @@ struct GroupChatCrypto {
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = .withoutEscapingSlashes
-        let clear = try encoder.encode(Content(version: sharedName == nil ? 1 : 2, text: text, photo: photo, sharedName: sharedName))
+        let version = recalledMessage != nil ? 3 : (sharedName == nil ? 1 : 2)
+        let clear = try encoder.encode(Content(version: version, text: text, photo: photo,
+                                               sharedName: sharedName, recalledMessage: recalledMessage))
         return try roster.devices.map { device in
             let envelope = try RosterEncryptedPilot.seal(clear, messageID: messageID,
                 senderDeviceID: senderDeviceID, recipientDeviceID: device.deviceID,
@@ -112,6 +118,7 @@ struct GroupChatCrypto {
     enum Opened {
         case message(PairedChatMessage)
         case rename(SharedName)
+        case recall(ChatRecall)
     }
 
     static func open(
@@ -134,11 +141,16 @@ struct GroupChatCrypto {
         guard frame.envelope.recipientDeviceID == deviceID else { return nil }
         let clear = try RosterEncryptedPilot.open(frame.envelope, localDeviceID: deviceID, using: key, roster: roster)
         let content = try JSONDecoder().decode(Content.self, from: clear)
-        if content.version == 2, let name = content.sharedName, name.isValid,
+        if content.version == 3, let target = content.recalledMessage, target != frame.envelope.messageID,
+           content.sharedName == nil, content.text.isEmpty, content.photo == nil {
+            return .recall(ChatRecall(messageID: target, outgoing: frame.envelope.senderDeviceID == deviceID,
+                                      senderDeviceID: frame.envelope.senderDeviceID))
+        }
+        if content.version == 2, content.recalledMessage == nil, let name = content.sharedName, name.isValid,
            name.id == frame.envelope.messageID, content.text.isEmpty, content.photo == nil {
             return .rename(name)
         }
-        guard content.version == 1, content.sharedName == nil, content.text.utf8.count <= PairedChatCrypto.maximumTextBytes,
+        guard content.version == 1, content.sharedName == nil, content.recalledMessage == nil, content.text.utf8.count <= PairedChatCrypto.maximumTextBytes,
               !content.text.isEmpty || content.photo != nil,
               content.photo.map(PairedChatCrypto.isShareablePhoto) ?? true
         else { throw Failure.invalidContent }
