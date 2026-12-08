@@ -88,25 +88,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         }
         SharedUtils.registerUserDefaults()
 
-        let baseDb = BaseDb.sharedInstance
-        if baseDb.isReady {
-            // When the app launch after user tap on notification (originally was not running / not in background), except incoming calls which are handled separately.
-            if let opts = launchOptions, let userInfo = opts[.remoteNotification] as? [String: Any],
-                userInfo["webrtc"] == nil, let topicName = userInfo["topic"] as? String, !topicName.isEmpty {
-                UiUtils.routeToMessageVC(forTopic: topicName)
-            } else {
-                UiUtils.routeToChatListVC()
-            }
-        }
-
         registerForVoip()
-
-        // Try to connect and login in the background.
-        DispatchQueue.global(qos: .userInitiated).async {
-            if !SharedUtils.connectAndLoginSync(using: Cache.tinode, inBackground: false) {
-                UiUtils.logoutAndRouteToLoginVC()
-            }
-        }
         Cache.tinode.addListener(self.callListener)
         DispatchQueue.global(qos: .background).asyncAfter(deadline: .now() + .seconds(10)) {
             let reachability = NWPathMonitor()
@@ -121,6 +103,24 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             self.nwReachability = reachability
         }
         return true
+    }
+
+    func connectScene(window: UIWindow?, notification: [AnyHashable: Any]?) {
+        self.window = window
+        if BaseDb.sharedInstance.isReady {
+            if let notification, notification["webrtc"] == nil,
+               let topic = notification["topic"] as? String, !topic.isEmpty {
+                UiUtils.routeToMessageVC(forTopic: topic)
+            } else {
+                UiUtils.routeToChatListVC()
+            }
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            if !SharedUtils.connectAndLoginSync(using: Cache.tinode, inBackground: false) {
+                UiUtils.logoutAndRouteToLoginVC()
+            }
+        }
     }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
@@ -333,5 +333,32 @@ extension AppDelegate: PKPushRegistryDelegate {
             completion()
             break
         }
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    private var appDelegate: AppDelegate? { UIApplication.shared.delegate as? AppDelegate }
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        appDelegate?.connectScene(window: window,
+                                  notification: options.notificationResponse?.notification.request.content.userInfo)
+    }
+
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        appDelegate?.applicationWillEnterForeground(UIApplication.shared)
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        appDelegate?.applicationDidBecomeActive(UIApplication.shared)
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        appDelegate?.applicationWillResignActive(UIApplication.shared)
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        appDelegate?.applicationDidEnterBackground(UIApplication.shared)
     }
 }
