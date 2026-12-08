@@ -465,6 +465,9 @@ private struct PairedChatView: View {
     @State private var photo: Data?
     @State private var preparingPhoto = false
     @State private var photoError: String?
+    @State private var pendingDeletion: PairedChatMessage?
+    @State private var pendingForward: PairedChatMessage?
+    @State private var messageActionStatus: String?
 
     init(room: PairedChats.Room, serverAllowed: Bool, active: Bool, onRename: @escaping () -> Void) {
         self.room = room
@@ -479,7 +482,7 @@ private struct PairedChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             transcript
-            if let status = photoError ?? (chat.status.isEmpty ? nil : chat.status) {
+            if let status = photoError ?? messageActionStatus ?? (chat.status.isEmpty ? nil : chat.status) {
                 Text(status)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -524,6 +527,7 @@ private struct PairedChatView: View {
                 }
                 Button {
                     photoError = nil
+                    messageActionStatus = nil
                     submission = UUID()
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")
@@ -552,6 +556,24 @@ private struct PairedChatView: View {
             ChatSettingsView(room: room, serverAllowed: serverAllowed, onRename: onRename) {
                 deleted = true
             }
+        }
+        .sheet(isPresented: Binding(get: { pendingForward != nil }, set: { if !$0 { pendingForward = nil } })) {
+            if let message = pendingForward {
+                ForwardMessageSheet(message: message, source: room, serverAllowed: serverAllowed) {
+                    messageActionStatus = $0
+                }
+            }
+        }
+        .alert("Delete message for me?", isPresented: Binding(
+            get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }
+        ), presenting: pendingDeletion) { message in
+            Button("Delete for me", role: .destructive) {
+                do { try chat.deleteForMe(message) }
+                catch { messageActionStatus = error.localizedDescription }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This removes the message from this device’s chat history.")
         }
         .task(id: selectedPhoto) {
             guard let item = selectedPhoto else { return }
@@ -594,6 +616,16 @@ private struct PairedChatView: View {
         }
     }
 
+    private func forward(_ message: PairedChatMessage) {
+        messageActionStatus = nil
+        pendingForward = message
+    }
+
+    private func delete(_ message: PairedChatMessage) {
+        messageActionStatus = nil
+        pendingDeletion = message
+    }
+
     private var message: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var transcript: some View {
@@ -607,7 +639,7 @@ private struct PairedChatView: View {
                             .padding(.top, 30)
                     }
                     if usesTinodePreview {
-                        TinodeConversationPreview(messages: chat.messages)
+                        TinodeConversationPreview(messages: chat.messages, onForward: forward, onDelete: delete)
                     } else {
                         ForEach(chat.messages, id: \.displayID) { message in
                             Group {
@@ -624,6 +656,9 @@ private struct PairedChatView: View {
                             .background(message.outgoing ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12),
                                         in: RoundedRectangle(cornerRadius: 15))
                             .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
+                            .contextMenu {
+                                ChatMessageMenu(message: message, onForward: forward, onDelete: delete)
+                            }
                             .accessibilityLabel(message.outgoing
                                 ? "You: \(message.photo == nil ? message.text : "Photo")"
                                 : "Paired device: \(message.photo == nil ? message.text : "Photo")")
@@ -643,4 +678,84 @@ private struct PairedChatView: View {
 
 extension PairedChatMessage {
     var displayID: String { "\(id.uuidString)|\(senderDeviceID?.uuidString ?? String(outgoing))" }
+}
+
+struct ChatMessageMenu: View {
+    let message: PairedChatMessage
+    let onForward: (PairedChatMessage) -> Void
+    let onDelete: (PairedChatMessage) -> Void
+
+    var body: some View {
+        if !message.text.isEmpty {
+            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.text }
+        }
+        Button("Forward", systemImage: "arrowshape.turn.up.right") { onForward(message) }
+        Button("Delete for me", systemImage: "trash", role: .destructive) { onDelete(message) }
+    }
+}
+
+private struct ForwardMessageSheet: View {
+    let message: PairedChatMessage
+    let source: PairedChats.Room
+    let serverAllowed: Bool
+    let onSent: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var rooms: [PairedChats.Room] = []
+    @State private var selection: PairedChats.Room?
+    @State private var working = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let error { Text(error).foregroundStyle(.secondary) }
+                if rooms.isEmpty {
+                    Text("No other chats available.").foregroundStyle(.secondary)
+                }
+                ForEach(rooms) { room in
+                    Button(room.title, systemImage: "lock.bubble") { selection = room }
+                        .disabled(working || !serverAllowed)
+                }
+                if !serverAllowed {
+                    Text("Switch to Automatic or Server only to forward to another chat.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if working { ProgressView() }
+            }
+            .navigationTitle("Forward message")
+            .toolbar { Button("Cancel") { dismiss() }.disabled(working) }
+            .interactiveDismissDisabled(working)
+            .alert("Forward message?", isPresented: Binding(
+                get: { selection != nil }, set: { if !$0 { selection = nil } }
+            ), presenting: selection) { room in
+                Button("Forward") { send(to: room) }
+                Button("Cancel", role: .cancel) {}
+            } message: { room in
+                Text("Send an encrypted copy to \(room.title).")
+            }
+            .task {
+                do {
+                    rooms = try PairedChats.rooms().filter { $0.ownerUsername == source.ownerUsername && $0.id != source.id }
+                } catch {
+                    self.error = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func send(to room: PairedChats.Room) {
+        guard !working, serverAllowed else { return }
+        working = true
+        error = nil
+        Task {
+            defer { working = false }
+            let destination = PairedChatModel(room: room)
+            if await destination.forward(message, serverAllowed: true) {
+                onSent("Forwarded to \(room.title) for sending.")
+                dismiss()
+            } else {
+                error = destination.status.isEmpty ? "Could not forward the message." : destination.status
+            }
+        }
+    }
 }

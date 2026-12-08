@@ -54,6 +54,7 @@ enum PairedChats {
         var sharedName: GroupChatCrypto.SharedName? = nil
         var deleted: Bool? = nil
         var outboxGeneration: UUID? = nil
+        var hiddenMessageIDs: Set<String>? = nil
         var id: String { topic }
     }
 
@@ -138,6 +139,21 @@ enum PairedChats {
         guard let index = rooms.firstIndex(where: { $0.id == room.id && $0.peerKey == room.peerKey && $0.deleted != true })
         else { throw Failure.topicConflict }
         rooms[index].title = try validatedTitle(title)
+        try save(rooms)
+    }
+
+    static func hiddenMessages(in room: Room) throws -> Set<String> {
+        try rooms().first { $0.id == room.id && $0.ownerUsername == room.ownerUsername }?.hiddenMessageIDs ?? []
+    }
+
+    static func hideMessage(_ id: String, in room: Room) throws {
+        var rooms = try savedRooms()
+        guard let index = rooms.firstIndex(where: {
+            $0.id == room.id && $0.ownerUsername == room.ownerUsername && $0.deleted != true
+        }) else { throw Failure.deletedChat }
+        var hidden = rooms[index].hiddenMessageIDs ?? []
+        guard hidden.insert(id).inserted else { return }
+        rooms[index].hiddenMessageIDs = hidden
         try save(rooms)
     }
 
@@ -249,6 +265,7 @@ enum PairedChats {
             guard existing.deleted == true else { return }
             var restored = room
             restored.outboxGeneration = UUID()
+            restored.hiddenMessageIDs = existing.hiddenMessageIDs
             rooms[index] = restored
         } else {
             rooms.append(room)
@@ -421,6 +438,15 @@ final class PairedChatModel {
         }
     }
 
+    func deleteForMe(_ message: PairedChatMessage) throws {
+        try PairedChats.hideMessage(message.displayID, in: room)
+        messages.removeAll { $0.displayID == message.displayID }
+    }
+
+    func forward(_ message: PairedChatMessage, serverAllowed: Bool) async -> Bool {
+        await enqueue(message.text, photo: message.photo, serverAllowed: serverAllowed)
+    }
+
     func send(_ text: String, serverAllowed: Bool) async -> Bool {
         await enqueue(text, photo: nil, serverAllowed: serverAllowed)
     }
@@ -510,10 +536,11 @@ final class PairedChatModel {
         for _ in 0..<8 where cursor < tip {
             let end = min(cursor + 16, tip)
             let history = try await relay.history(after: cursor, through: end)
+            let hidden = try PairedChats.hiddenMessages(in: room)
             for delivery in history {
                 let message: PairedChatMessage?
                 do { message = try open(delivery.ciphertext, crypto: crypto) } catch { continue }
-                guard var message else { continue }
+                guard var message, !hidden.contains(message.displayID) else { continue }
                 message.relayTimestamp = delivery.relayTimestamp
                 if accepted.insert(.init(id: message.id, outgoing: message.outgoing,
                                          senderDeviceID: message.senderDeviceID)).inserted {
@@ -646,10 +673,8 @@ final class ChatInvitationInbox {
 
     private func read(relay: TinodeRelaySession, channel: PairedChats.Room, crypto: PairedChatCrypto,
                       known: Set<String>, user: String, identity: TestDeviceIdentity) async throws {
-        if try PairedChats.isGroup(channel) {
-            let outbox = RelayOutbox(directory: PairedChats.outboxDirectory(for: channel, crypto: crypto))
-            try await PairedChats.publishPending(room: channel, relay: relay, outbox: outbox)
-        }
+        let outbox = RelayOutbox(directory: PairedChats.outboxDirectory(for: channel, crypto: crypto))
+        try await PairedChats.publishPending(room: channel, relay: relay, outbox: outbox)
         let tip = try await relay.latestSequence()
         var cursor = cursors[channel.topic, default: 0]
         for _ in 0..<8 where cursor < tip {

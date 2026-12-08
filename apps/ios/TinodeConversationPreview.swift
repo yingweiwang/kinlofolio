@@ -3,6 +3,8 @@ import UIKit
 
 struct TinodeConversationPreview: View {
     let messages: [PairedChatMessage]
+    let onForward: (PairedChatMessage) -> Void
+    let onDelete: (PairedChatMessage) -> Void
     @Environment(\.calendar) private var calendar
     @State private var openedPhoto: Photo?
 
@@ -97,11 +99,6 @@ struct TinodeConversationPreview: View {
                 Text(message.text)
                     .textSelection(.enabled)
                     .accessibilityLabel(message.outgoing ? "You: \(message.text)" : "Received: \(message.text)")
-                    .contextMenu {
-                        Button("Copy", systemImage: "doc.on.doc") {
-                            UIPasteboard.general.string = message.text
-                        }
-                    }
             }
             if let date = message.relayTimestamp {
                 Text(date, style: .time)
@@ -111,6 +108,9 @@ struct TinodeConversationPreview: View {
         }
         .padding(.horizontal, 17)
         .padding(.vertical, 8)
+        .contextMenu {
+            ChatMessageMenu(message: message, onForward: onForward, onDelete: onDelete)
+        }
         .frame(minHeight: 36)
         .foregroundStyle(message.outgoing ? Color.primary : .white)
         .background(message.outgoing ? Color(uiColor: .secondarySystemFill) :
