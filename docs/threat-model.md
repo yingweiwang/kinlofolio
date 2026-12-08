@@ -22,4 +22,4 @@ Do not invent crypto primitives or a group agreement protocol. Protocol adoption
 Account password resets alone must not recover content keys. Losing all devices and recovery material can mean permanent loss.
 Revocation affects future access after applicable updates; downloaded copies cannot be recalled.
 Servers may still observe routing identifiers, membership, timestamps and sizes. Radio discovery needs its own metadata review.
-Current Swift code contains no cryptographic implementation and must not process real private content.
+The Swift cryptography pilots are limited to synthetic test content. Production key management and protocol review are pending.

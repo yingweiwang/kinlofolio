@@ -20,6 +20,7 @@ public struct TinodeEnvelopeCodec: Sendable {
         struct Item: Decodable {
             let topic: String
             let seq: Int
+            let from: String?
             let content: Content
         }
     }
@@ -30,22 +31,26 @@ public struct TinodeEnvelopeCodec: Sendable {
     }
 
     /// Request IDs correlate server acknowledgements only; logical identity stays inside ciphertext.
-    public func publish(ciphertext: Data, topic: String, requestID: UUID = UUID()) throws -> Data {
-        guard topic.hasPrefix("grp"), topic.count > 3, topic.count <= 128,
-              topic.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
-        else { throw CodecError.invalidTopic }
+    public func publish(ciphertext: Data, topic: String, requestID: UUID = UUID(), echo: Bool = true) throws -> Data {
+        guard isValidTopic(topic) else { throw CodecError.invalidTopic }
         guard !ciphertext.isEmpty else { throw CodecError.emptyCiphertext }
         guard ciphertext.count <= maxPacketBytes else { throw CodecError.packetTooLarge }
-        let packet = PublishPacket(pub: Publish(id: requestID.uuidString, topic: topic, noecho: false,
+        let packet = PublishPacket(pub: Publish(id: requestID.uuidString, topic: topic, noecho: !echo,
             content: Content(version: 1, ciphertext: ciphertext.base64EncodedString())))
         let encoded = try JSONEncoder().encode(packet)
         guard encoded.count <= maxPacketBytes else { throw CodecError.packetTooLarge }
         return encoded
     }
 
+    func isValidTopic(_ topic: String) -> Bool {
+        topic.hasPrefix("grp") && topic.count > 3 && topic.count <= 128 &&
+            topic.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+    }
+
     public struct UntrustedDelivery: Equatable, Sendable {
         public let topic: String
         public let sequence: Int
+        public let relaySender: String?
         public let ciphertext: Data
     }
 
@@ -56,6 +61,6 @@ public struct TinodeEnvelopeCodec: Sendable {
         guard decoded.topic == expectedTopic, decoded.seq > 0, decoded.content.version == 1,
               let bytes = Data(base64Encoded: decoded.content.ciphertext), !bytes.isEmpty
         else { throw CodecError.invalidContent }
-        return UntrustedDelivery(topic: decoded.topic, sequence: decoded.seq, ciphertext: bytes)
+        return UntrustedDelivery(topic: decoded.topic, sequence: decoded.seq, relaySender: decoded.from, ciphertext: bytes)
     }
 }

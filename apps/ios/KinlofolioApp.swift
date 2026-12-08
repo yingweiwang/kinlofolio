@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 @main
 struct KinlofolioApp: App {
@@ -19,23 +20,26 @@ private struct PrototypeHome: View {
         PreviewGroup(id: "household", name: "Household", audience: "Sample household"),
         PreviewGroup(id: "family", name: "Family", audience: "Sample family")
     ]
+    private enum Tab { case home, chats, memories, documents, settings }
+
+    @State private var selectedTab: Tab = .home
     @State private var selectedGroup = "personal"
-    @State private var mode = 0
-    @State private var lan = true
-    @State private var peerWiFi = true
-    @State private var bluetooth = true
+    @AppStorage("transport.mode") private var mode = 0
+    @AppStorage("transport.lan") private var lan = true
+    @AppStorage("transport.peerWiFi") private var peerWiFi = true
+    @AppStorage("transport.bluetooth") private var bluetooth = true
 
     private var group: PreviewGroup {
         groups.first { $0.id == selectedGroup } ?? groups[0]
     }
 
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             NavigationStack {
                 List {
                     Section {
                         Label("Development preview", systemImage: "hammer")
-                        Text("Sample groups only. Accounts, storage, encryption and network delivery are not connected.")
+                        Text("Chats connects you to your paired device.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Section("Group") {
@@ -53,20 +57,27 @@ private struct PrototypeHome: View {
                 .navigationTitle("Kinlofolio")
             }
             .tabItem { Label("Home", systemImage: "house") }
+            .tag(Tab.home)
 
-            preview(title: "Chats", icon: "bubble.left.and.bubble.right",
-                    description: "Private conversations will appear here.")
-                .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right") }
+            NavigationStack {
+                PairedChatsView(serverAllowed: mode != 2, active: selectedTab == .chats)
+                .navigationTitle("Chats")
+            }
+            .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right") }
+            .tag(Tab.chats)
             preview(title: "Memories", icon: "photo.on.rectangle",
                     description: "Shared albums and preserved originals will appear here.")
                 .tabItem { Label("Memories", systemImage: "photo.on.rectangle") }
+                .tag(Tab.memories)
             preview(title: "Documents", icon: "doc",
                     description: "Group documents and versions will appear here.")
                 .tabItem { Label("Documents", systemImage: "doc") }
+                .tag(Tab.documents)
 
             NavigationStack {
                 Form {
-                    Section("Transport policy preview") {
+                    AccountSettings(serverAllowed: mode != 2)
+                    Section("Transport") {
                         Picker("Mode", selection: $mode) {
                             Text("Automatic").tag(0)
                             Text("Server only").tag(1)
@@ -79,13 +90,14 @@ private struct PrototypeHome: View {
                     Section("Permitted paths if available") {
                         ForEach(permittedPaths, id: \.self) { path in Text(path) }
                         if permittedPaths.isEmpty { Text("No paths enabled") }
-                        Text("This exercises the core policy only. It does not connect to any network. Settings reset when the preview closes.")
+                        Text("Relay chats use Automatic or Server only.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .navigationTitle("Settings")
             }
             .tabItem { Label("Settings", systemImage: "gearshape") }
+            .tag(Tab.settings)
         }
     }
 
@@ -115,4 +127,495 @@ private struct PrototypeHome: View {
             .navigationTitle(title)
         }
     }
+}
+
+private struct PairedChatsView: View {
+    let serverAllowed: Bool
+    let active: Bool
+    @State private var rooms: [PairedChats.Room] = []
+    @State private var errorMessage: String?
+    @State private var showingQR = false
+    @State private var inbox = ChatInvitationInbox()
+
+    var body: some View {
+        List {
+            NavigationLink {
+                ChatInvitationsView(inbox: inbox, serverAllowed: serverAllowed, onJoined: reload)
+            } label: {
+                Label("Invitations", systemImage: "tray")
+                    .badge(inbox.invitations.count)
+            }
+            NavigationLink(value: "notes") {
+                Label("Notes", systemImage: "note.text")
+            }
+            ForEach(rooms) { room in
+                NavigationLink(value: room.id) {
+                    Label(room.title, systemImage: "lock.bubble")
+                }
+            }
+            if let errorMessage { Text(errorMessage).foregroundStyle(.secondary) }
+        }
+        .toolbar {
+            Button("Add chat", systemImage: "plus") { showingQR = true }
+                .labelStyle(.iconOnly)
+        }
+        .sheet(isPresented: $showingQR) {
+            AddChatView(serverAllowed: serverAllowed, onSaved: reload)
+        }
+        .navigationDestination(for: String.self) { topic in
+            if topic == "notes" {
+                NotesChatView()
+            } else if let room = rooms.first(where: { $0.id == topic }) {
+                PairedChatView(room: room, serverAllowed: serverAllowed, active: active, onRename: reload)
+                    .id(room.id)
+            }
+        }
+        .task(id: active) {
+            if active { reload() }
+        }
+        .task(id: active && serverAllowed) {
+            await inbox.run(serverAllowed: active && serverAllowed, onGroupsChanged: reload)
+        }
+    }
+
+    private func reload() {
+        do {
+            let all = try PairedChats.rooms()
+            let username = try RelayAccount.load()?.username
+            rooms = all.filter { $0.ownerUsername == username }
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct ChatInvitationsView: View {
+    let inbox: ChatInvitationInbox
+    let serverAllowed: Bool
+    let onJoined: () -> Void
+    @State private var joining: String?
+    @State private var confirmingContact: ChatQRCode?
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            if !serverAllowed {
+                Text("Switch to Automatic or Server only to receive and join invitations.")
+            } else if inbox.invitations.isEmpty {
+                Text("No pending invitations.").foregroundStyle(.secondary)
+            }
+            ForEach(inbox.invitations.keys.sorted(), id: \.self) { topic in
+                if let invitation = inbox.invitations[topic] {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let sender = invitation.inviterName {
+                            Text("From \(sender)")
+                        } else {
+                            Text(invitation.title ?? "Chat invitation")
+                        }
+                        if let title = invitation.title, invitation.inviterName != nil,
+                           invitation.kind == .groupInvitation || title != invitation.acceptedChatName {
+                            Text("Invited to \(title)").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Button("Join chat") {
+                            if invitation.kind == .invitation {
+                                confirmingContact = invitation
+                            } else {
+                                join(invitation, topic: topic)
+                            }
+                        }
+                            .disabled(!serverAllowed || joining != nil)
+                    }
+                }
+            }
+            if let error = error ?? inbox.error { Text(error).foregroundStyle(.secondary) }
+        }
+        .navigationTitle("Invitations")
+        .confirmationDialog("Join this chat?", isPresented: Binding(
+            get: { confirmingContact != nil }, set: { if !$0 { confirmingContact = nil } }
+        ), titleVisibility: .visible, presenting: confirmingContact) { invitation in
+            Button("Join chat") {
+                if let topic = invitation.topic { join(invitation, topic: topic) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { invitation in
+            let fingerprint = (try? TestDeviceIdentity.PublicKey(encoded: invitation.key))?.fingerprint ?? ""
+            Text("Join only if you recognize the sender. Compare this device fingerprint with them if you’re unsure.\n\n\(fingerprint)")
+        }
+    }
+
+    private func join(_ invitation: ChatQRCode, topic: String) {
+        joining = topic
+        error = nil
+        Task {
+            defer { joining = nil }
+            do {
+                try await PairedChats.join(invitation)
+                inbox.remove(topic)
+                onJoined()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
+private struct ChatSettingsView: View {
+    let room: PairedChats.Room
+    let serverAllowed: Bool
+    let onRename: () -> Void
+    let onDelete: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var title: String
+    @State private var errorMessage: String?
+    @State private var memberKeys: [String] = []
+    @State private var memberNames: [String: String] = [:]
+    @State private var canShareInvitation = false
+    @State private var isGroup = false
+    @State private var canAddMembers = false
+    @State private var reopeningInvitation = false
+    @State private var invitationSent = false
+    @State private var invitation: ChatQRCode?
+    @State private var invitationError: String?
+    @State private var confirmingDeletion = false
+    @State private var deletionError: String?
+
+    init(room: PairedChats.Room, serverAllowed: Bool, onRename: @escaping () -> Void,
+         onDelete: @escaping () -> Void) {
+        self.room = room
+        self.serverAllowed = serverAllowed
+        self.onRename = onRename
+        self.onDelete = onDelete
+        _title = State(initialValue: room.title)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Chat name") {
+                    TextField(isGroup ? "Name" : "Name on this device", text: $title)
+                    if isGroup {
+                        Text("Name changes sync to everyone in this chat.").font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let errorMessage { Text(errorMessage).font(.footnote).foregroundStyle(.secondary) }
+                }
+                Section {
+                    Label("You", systemImage: "person")
+                    ForEach(memberKeys, id: \.self) { key in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(memberNames[key] ?? "Verified peer", systemImage: "person.badge.key")
+                            if let peer = try? TestDeviceIdentity.PublicKey(encoded: key) {
+                                Text(peer.fingerprint)
+                                    .font(.footnote.monospaced())
+                                    .textSelection(.enabled)
+                            }
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text("Members")
+                        Spacer()
+                        if canAddMembers {
+                            NavigationLink {
+                                AddChatMemberView(room: room, serverAllowed: serverAllowed, onChange: loadMembers)
+                            } label: {
+                                Image(systemName: "plus.circle")
+                            }
+                            .accessibilityLabel("Add peers")
+                        }
+                    }
+                }
+                if canShareInvitation {
+                    Section("Invitation") {
+                        Button("Resend invitation", systemImage: "paperplane") { reopenInvitation(resend: true) }
+                            .disabled(!serverAllowed || reopeningInvitation)
+                        Button("Show invitation QR code", systemImage: "qrcode") { reopenInvitation() }
+                            .disabled(!serverAllowed || reopeningInvitation)
+                        if invitationSent {
+                            Label("Sent to Invitations in Chats", systemImage: "checkmark.circle")
+                        }
+                        if reopeningInvitation { ProgressView() }
+                        if let invitationError {
+                            Text(invitationError).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Section {
+                    Button("Delete chat", systemImage: "trash", role: .destructive) {
+                        confirmingDeletion = true
+                    }
+                    if let deletionError {
+                        Text(deletionError).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("Chat settings")
+            .alert("Delete \(room.title)?", isPresented: $confirmingDeletion) {
+                Button("Delete chat", role: .destructive) {
+                    do {
+                        try PairedChats.delete(room)
+                        onDelete()
+                        dismiss()
+                    } catch {
+                        deletionError = error.localizedDescription
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes the chat from this device and discards unsent messages. Other members keep their chat history.")
+            }
+            .sheet(isPresented: Binding(get: { invitation != nil }, set: { if !$0 { invitation = nil } })) {
+                NavigationStack {
+                    Form {
+                        if let invitation {
+                            Section {
+                                ChatQRCodeCard(code: invitation)
+                                Text("On the invited device, scan this code in Chats and tap Join chat.")
+                                    .font(.footnote)
+                            }
+                        }
+                    }
+                    .navigationTitle("Chat invitation")
+                    .toolbar { Button("Done") { invitation = nil } }
+                }
+            }
+            .task { loadMembers() }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        do {
+                            if isGroup { try PairedChats.renameGroup(room, to: title) }
+                            else { try PairedChats.rename(room, to: title) }
+                            onRename()
+                            dismiss()
+                        } catch {
+                            errorMessage = error.localizedDescription
+                        }
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func reopenInvitation(resend: Bool = false) {
+        guard serverAllowed, !reopeningInvitation else { return }
+        reopeningInvitation = true
+        invitationError = nil
+        invitationSent = false
+        Task {
+            defer { reopeningInvitation = false }
+            do {
+                let code = try await PairedChats.invitation(for: room, resend: resend)
+                if resend { invitationSent = true }
+                else { invitation = code }
+            } catch { invitationError = error.localizedDescription }
+        }
+    }
+
+    private func loadMembers() {
+        do {
+            let identity = try TestDeviceIdentity.loadOrCreate()
+            let state = try GroupChatMembership.load(room)
+            isGroup = try PairedChats.isGroup(room)
+            canAddMembers = isGroup && state?.ownerPrivateKey != nil
+            canShareInvitation = room.peerUserID != nil && !isGroup
+            if let state,
+               let roster = try GroupChatMembership.latest(state, room: room) {
+                memberKeys = roster.devices.map { $0.encryptionKey.base64EncodedString() }
+                    .filter { $0 != identity.publicKey.encoded }
+            } else {
+                memberKeys = [room.peerKey]
+            }
+            memberNames = Dictionary(try PairedChats.rooms().map { ($0.peerKey, $0.title) },
+                                     uniquingKeysWith: { first, _ in first })
+        } catch {
+            memberKeys = [room.peerKey]
+        }
+    }
+
+}
+
+private struct PairedChatView: View {
+    let room: PairedChats.Room
+    let serverAllowed: Bool
+    let active: Bool
+    let onRename: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var showingSettings = false
+    @State private var deleted = false
+    @State private var chat: PairedChatModel
+    @State private var draft = ""
+    @State private var submission: UUID?
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var photo: Data?
+    @State private var preparingPhoto = false
+    @State private var photoError: String?
+
+    init(room: PairedChats.Room, serverAllowed: Bool, active: Bool, onRename: @escaping () -> Void) {
+        self.room = room
+        self.serverAllowed = serverAllowed
+        self.active = active
+        self.onRename = onRename
+        _chat = State(initialValue: PairedChatModel(room: room))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            transcript
+            if let status = photoError ?? (chat.status.isEmpty ? nil : chat.status) {
+                Text(status)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+                    .padding(.vertical, 6)
+            }
+
+            if let photo, let image = UIImage(data: photo) {
+                HStack {
+                    Image(uiImage: image)
+                        .resizable().scaledToFit()
+                        .frame(width: 76, height: 62)
+                        .accessibilityLabel("Photo ready to send")
+                    Button("Remove photo", systemImage: "xmark.circle") {
+                        selectedPhoto = nil
+                        self.photo = nil
+                    }
+                    .labelStyle(.iconOnly)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+            }
+
+            HStack(alignment: .bottom, spacing: 12) {
+                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                    Image(systemName: "photo")
+                        .padding(6)
+                }
+                .accessibilityLabel("Choose photo")
+                .disabled(preparingPhoto || chat.sending || submission != nil)
+                TextField("Message", text: $draft, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(1...4)
+                Button {
+                    photoError = nil
+                    submission = UUID()
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.title2)
+                }
+                .accessibilityLabel(photo == nil ? "Send message" : "Send photo")
+                .disabled(!serverAllowed || !chat.ready || chat.sending || submission != nil ||
+                          preparingPhoto || (photo == nil &&
+                          (message.isEmpty || message.utf8.count > PairedChatCrypto.maximumTextBytes)))
+            }
+            .padding()
+            .background(.bar)
+        }
+        .navigationTitle(room.title)
+        .toolbar {
+            Button("Chat settings", systemImage: "info.circle") { showingSettings = true }
+                .labelStyle(.iconOnly)
+        }
+        .sheet(isPresented: $showingSettings, onDismiss: {
+            if deleted {
+                dismiss()
+                onRename()
+            }
+        }) {
+            ChatSettingsView(room: room, serverAllowed: serverAllowed, onRename: onRename) {
+                deleted = true
+            }
+        }
+        .task(id: selectedPhoto) {
+            guard let item = selectedPhoto else { return }
+            preparingPhoto = true
+            photoError = nil
+            photo = nil
+            defer {
+                if selectedPhoto == item { preparingPhoto = false }
+            }
+            do {
+                guard let original = try await item.loadTransferable(type: Data.self)
+                else { throw PairedChatCrypto.Failure.invalidPhoto }
+                let preview = try await Task.detached(priority: .userInitiated) {
+                    try ChatPhotoPreview.prepare(original)
+                }.value
+                try Task.checkCancellation()
+                if selectedPhoto == item { photo = preview }
+            } catch {
+                if !Task.isCancelled, selectedPhoto == item {
+                    photoError = PairedChatCrypto.Failure.invalidPhoto.errorDescription
+                }
+            }
+        }
+        .task(id: active && serverAllowed) {
+            guard active else { return }
+            await chat.run(serverAllowed: serverAllowed)
+        }
+        .task(id: active && serverAllowed ? submission : nil) {
+            guard active, serverAllowed, submission != nil else { return }
+            if let photo {
+                if await chat.sendPhoto(photo, serverAllowed: true) {
+                    selectedPhoto = nil
+                    self.photo = nil
+                }
+            } else {
+                let text = message
+                if await chat.send(text, serverAllowed: true), message == text { draft = "" }
+            }
+            submission = nil
+        }
+    }
+
+    private var message: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var transcript: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    if chat.messages.isEmpty {
+                        Text("No messages yet")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 30)
+                    }
+                    ForEach(chat.messages, id: \.displayID) { message in
+                        Group {
+                            if let photo = message.photo, let image = UIImage(data: photo) {
+                                Image(uiImage: image)
+                                    .resizable().scaledToFit()
+                                    .frame(maxWidth: 260, maxHeight: 300)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                            } else {
+                                Text(message.text).textSelection(.enabled)
+                            }
+                        }
+                        .padding(12)
+                        .background(message.outgoing ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12),
+                                    in: RoundedRectangle(cornerRadius: 15))
+                        .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
+                        .accessibilityLabel(message.outgoing
+                            ? "You: \(message.photo == nil ? message.text : "Photo")"
+                            : "Paired device: \(message.photo == nil ? message.text : "Photo")")
+                    }
+                    Color.clear.frame(height: 1).id("latest-message")
+                }
+                .padding()
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: chat.messages.count, initial: true) { _, _ in
+                scroll.scrollTo("latest-message", anchor: .bottom)
+            }
+        }
+    }
+}
+
+private extension PairedChatMessage {
+    var displayID: String { "\(id.uuidString)|\(senderDeviceID?.uuidString ?? String(outgoing))" }
 }
