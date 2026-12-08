@@ -72,8 +72,6 @@ public actor TinodeRelaySession {
         let topic: String
     }
 
-    #endif
-
     private struct PrivateTopic: Encodable {
         let id: String
         let topic = "new"
@@ -111,7 +109,12 @@ public actor TinodeRelaySession {
         let hard = true
     }
 
-    #if !canImport(TinodeSDK)
+    private struct MetadataRequest: Encodable {
+        let id: String
+        let topic: String
+        let what: String
+    }
+
     private struct HistoryRequest: Encodable {
         struct Range: Encodable {
             let since: Int
@@ -259,7 +262,13 @@ public actor TinodeRelaySession {
         guard signedIn, topic == nil else { throw Failure.incorrectState }
 
         let createID = UUID().uuidString
-        let reply = try await request("sub", body: PrivateTopic(id: createID), id: createID, acceptedCodes: [200, 201])
+        #if canImport(TinodeSDK)
+        let settings = MsgSetMeta<Int, Int>(desc: .init(auth: "N", anon: "N"))
+        let creation = MsgClientSub(id: createID, topic: "new", set: settings, get: nil)
+        #else
+        let creation = PrivateTopic(id: createID)
+        #endif
+        let reply = try await request("sub", body: creation, id: createID, acceptedCodes: [200, 201])
         guard let created = reply.topic, codec.isValidTopic(created) else {
             close()
             throw Failure.unexpectedReply
@@ -281,32 +290,36 @@ public actor TinodeRelaySession {
         guard user.hasPrefix("usr"), user.count > 3, user.count <= 128,
               user.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
         else { throw Failure.invalidCredentials }
-        _ = try await request("set", body: Invitation(id: requestID, topic: topic, sub: .init(user: user)),
-                              id: requestID, acceptedCodes: [200])
+        #if canImport(TinodeSDK)
+        let invitation = MsgClientSet<Int, Int>(id: requestID, topic: topic, sub: .init(user: user, mode: "JRW"))
+        #else
+        let invitation = Invitation(id: requestID, topic: topic, sub: .init(user: user))
+        #endif
+        _ = try await request("set", body: invitation, id: requestID, acceptedCodes: [200])
     }
 
     func deleteCreatedTopic() async throws {
         guard let topic else { throw Failure.incorrectState }
         let id = UUID().uuidString
-        _ = try await request("del", body: DeleteTopic(id: id, topic: topic), id: id, acceptedCodes: [200])
+        #if canImport(TinodeSDK)
+        let deletion = MsgClientDel(id: id, topic: topic, what: "topic", ranges: nil,
+                                    user: nil, cred: nil, hard: true)
+        #else
+        let deletion = DeleteTopic(id: id, topic: topic)
+        #endif
+        _ = try await request("del", body: deletion, id: id, acceptedCodes: [200])
         self.topic = nil
         deliveries.removeAll()
     }
 
     /// Lists group topics already granted to the signed-in relay account.
     func subscribedGroupTopics() async throws -> [String: Int] {
-        struct Query: Encodable {
-            let id: String
-            let topic = "me"
-            let what = "sub"
-        }
-
         guard signedIn, topic == nil else { throw Failure.incorrectState }
         let attachID = UUID().uuidString
         _ = try await request("sub", body: subscriptionRequest(id: attachID, topic: "me"),
                               id: attachID, acceptedCodes: [200, 304])
         let id = UUID().uuidString
-        let bytes = try JSONEncoder().encode(Request(action: "get", body: Query(id: id)))
+        let bytes = try JSONEncoder().encode(Request(action: "get", body: metadataRequest(id: id, topic: "me", what: "sub")))
         try begin()
         defer { busy = false }
         return try await bounded { relay in
@@ -333,6 +346,16 @@ public actor TinodeRelaySession {
                 }
             }
         }
+    }
+
+    private func metadataRequest(id: String, topic: String, what: String) -> some Encodable {
+        #if canImport(TinodeSDK)
+        let query = MsgGetMeta(tags: false)
+        query.what = what
+        return MsgClientGet(id: id, topic: topic, query: query)
+        #else
+        MetadataRequest(id: id, topic: topic, what: what)
+        #endif
     }
 
     private func subscriptionRequest(id: String, topic: String) -> some Encodable {
@@ -386,15 +409,9 @@ public actor TinodeRelaySession {
 
     /// Returns the relay’s current history tip for the attached topic.
     public func latestSequence() async throws -> Int {
-        struct Query: Encodable {
-            let id: String
-            let topic: String
-            let what = "desc"
-        }
-
         guard let topic else { throw Failure.incorrectState }
         let id = UUID().uuidString
-        let request = Request(action: "get", body: Query(id: id, topic: topic))
+        let request = Request(action: "get", body: metadataRequest(id: id, topic: topic, what: "desc"))
         let bytes = try JSONEncoder().encode(request)
         try begin()
         defer { busy = false }

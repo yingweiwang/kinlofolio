@@ -423,7 +423,7 @@ public class MsgClientSet<Pu: Codable, Pr: Codable>: Codable {
     let tags: [String]?
     let cred: Credential?
     let aux: [String: JSONValue]?
-    init(id: String, topic: String, desc: MetaSetDesc<Pu, Pr>? = nil, sub: MetaSetSub? = nil, tags: [String]? = nil, cred: Credential? = nil, aux: [String: JSONValue]? = nil) {
+    public init(id: String, topic: String, desc: MetaSetDesc<Pu, Pr>? = nil, sub: MetaSetSub? = nil, tags: [String]? = nil, cred: Credential? = nil, aux: [String: JSONValue]? = nil) {
         self.id = id
         self.topic = topic
         self.desc = desc
@@ -522,7 +522,7 @@ public class MsgClientDel: Codable {
     let hard: Bool?
     let cred: Credential?
 
-    init(id: String?, topic: String?, what: String?, ranges: [MsgRange]?, user: String?, cred: Credential?, hard: Bool?) {
+    public init(id: String?, topic: String?, what: String?, ranges: [MsgRange]?, user: String?, cred: Credential?, hard: Bool?) {
         self.id = id
         self.topic = topic
         self.what = what
