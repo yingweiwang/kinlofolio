@@ -1,0 +1,99 @@
+import SwiftUI
+import UIKit
+
+struct TinodeConversationPreview: View {
+    let messages: [PairedChatMessage]
+    @State private var openedPhoto: Photo?
+
+    private struct Photo: Identifiable {
+        let id: String
+        let image: UIImage
+    }
+
+    var body: some View {
+        LazyVStack(spacing: 3) {
+            ForEach(messages.indices, id: \.self) { index in
+                let message = messages[index]
+                let continuesPrevious = index > 0 && sameSender(messages[index - 1], message)
+                let continuesNext = index + 1 < messages.count && sameSender(message, messages[index + 1])
+                bubble(message, style: bubbleStyle(previous: continuesPrevious, next: continuesNext))
+                    .padding(.top, index > 0 && !continuesPrevious ? 6 : 0)
+                    .id(message.displayID)
+            }
+        }
+        .sheet(item: $openedPhoto) { photo in
+            NavigationStack {
+                ScrollView([.horizontal, .vertical]) {
+                    Image(uiImage: photo.image)
+                        .resizable().scaledToFit()
+                        .containerRelativeFrame(.horizontal) { width, _ in width }
+                        .accessibilityLabel("Decrypted chat photo")
+                }
+                .navigationTitle("Photo")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Done") { openedPhoto = nil } }
+            }
+        }
+    }
+
+    private func sameSender(_ first: PairedChatMessage, _ second: PairedChatMessage) -> Bool {
+        first.outgoing == second.outgoing && first.senderDeviceID == second.senderDeviceID
+    }
+
+    private func bubbleStyle(previous: Bool, next: Bool) -> MessageBubbleDecorator.Style {
+        switch (previous, next) {
+        case (false, false): .single
+        case (false, true): .first
+        case (true, true): .middle
+        case (true, false): .last
+        }
+    }
+
+    private func bubble(_ message: PairedChatMessage, style: MessageBubbleDecorator.Style) -> some View {
+        let bubble = TinodeBubbleShape(incoming: !message.outgoing, style: style)
+        return Group {
+            if let photo = message.photo, let image = UIImage(data: photo) {
+                Button {
+                    openedPhoto = Photo(id: message.displayID, image: image)
+                } label: {
+                    Image(uiImage: image)
+                        .resizable().scaledToFit()
+                        .frame(maxWidth: 240, maxHeight: 260)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(message.outgoing ? "Open your photo" : "Open received photo")
+            } else {
+                Text(message.text)
+                    .textSelection(.enabled)
+                    .accessibilityLabel(message.outgoing ? "You: \(message.text)" : "Received: \(message.text)")
+                    .contextMenu {
+                        Button("Copy", systemImage: "doc.on.doc") {
+                            UIPasteboard.general.string = message.text
+                        }
+                    }
+            }
+        }
+        .padding(.horizontal, 17)
+        .padding(.vertical, 8)
+        .frame(minHeight: 36)
+        .foregroundStyle(message.outgoing ? Color.primary : .white)
+        .background(message.outgoing ? Color(uiColor: .secondarySystemFill) :
+                        Color(red: 0.12, green: 0.43, blue: 0.27), in: bubble)
+        .padding(message.outgoing ? .leading : .trailing, 44)
+        .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
+    }
+}
+
+private struct TinodeBubbleShape: Shape {
+    let incoming: Bool
+    let style: MessageBubbleDecorator.Style
+
+    func path(in rect: CGRect) -> Path {
+        if rect.width < 44 || rect.height < 34 {
+            return RoundedRectangle(cornerRadius: 15).path(in: rect)
+        }
+        return Path(MessageBubbleDecorator.draw(rect, isIncoming: incoming, style: style).cgPath)
+            .offsetBy(dx: rect.minX, dy: rect.minY)
+    }
+}
