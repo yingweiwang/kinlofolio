@@ -4,6 +4,7 @@ import UIKit
 struct TinodeConversationPreview: View {
     let messages: [PairedChatMessage]
     let peerReadThrough: Int
+    let senderName: (PairedChatMessage) -> String
     let pinnedMessageID: String?
     let onTogglePin: (PairedChatMessage) -> Void
     let onReply: (PairedChatMessage) -> Void
@@ -103,7 +104,11 @@ struct TinodeConversationPreview: View {
 
     private func bubble(_ message: PairedChatMessage, style: MessageBubbleDecorator.Style) -> some View {
         let bubble = TinodeBubbleShape(incoming: !message.outgoing, style: style)
-        return VStack(alignment: .trailing, spacing: 3) {
+        let sender = senderName(message)
+        return VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 3) {
+            Text(sender)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
             if let photo = message.photo, let image = UIImage(data: photo) {
                 Button {
                     openedPhoto = Photo(id: message.displayID, image: image)
@@ -114,11 +119,10 @@ struct TinodeConversationPreview: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(message.outgoing ? "Open your photo" : "Open received photo")
+                .accessibilityLabel("Open photo from \(sender)")
             } else {
                 messageText(message.text)
                     .textSelection(.enabled)
-                    .accessibilityLabel(message.outgoing ? "You: \(message.text)" : "Received: \(message.text)")
             }
             if message.relayTimestamp != nil || message.outgoing {
                 HStack(spacing: 4) {

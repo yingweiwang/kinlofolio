@@ -7,6 +7,7 @@ private struct EntityDate: Codable {
 
 private struct PersonRecord: Codable, Identifiable {
     enum Status: String, Codable, CaseIterable { case live = "Live", passedAway = "Passed away" }
+    enum Gender: String, CaseIterable { case male = "Male", female = "Female" }
 
     var id = UUID()
     var name = ""
@@ -278,6 +279,14 @@ private struct PersonEditor: View {
     let isNew: Bool
     let save: (PersonRecord) throws -> Void
 
+    private var genderLabel: String {
+        let saved = record.gender.trimmingCharacters(in: .whitespacesAndNewlines)
+        let selected = PersonRecord.Gender.allCases.first {
+            $0.rawValue.caseInsensitiveCompare(saved) == .orderedSame
+        }
+        return selected?.rawValue ?? (saved.isEmpty ? "Choose" : saved)
+    }
+
     var body: some View {
         EntityEditor(title: isNew ? "Add person" : "Edit person",
                      canSave: !record.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
@@ -291,7 +300,14 @@ private struct PersonEditor: View {
                 Picker("Status", selection: $record.status) {
                     ForEach(PersonRecord.Status.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                TextField("Gender", text: $record.gender)
+                LabeledContent("Gender") {
+                    Menu(genderLabel) {
+                        ForEach(PersonRecord.Gender.allCases, id: \.self) { gender in
+                            Button(gender.rawValue) { record.gender = gender.rawValue }
+                        }
+                    }
+                    .accessibilityIdentifier("person.gender")
+                }
             }
             EntityDateFields(title: "Date of birth", date: $record.birth)
             EntityDateFields(title: "Date of death", date: $record.death)

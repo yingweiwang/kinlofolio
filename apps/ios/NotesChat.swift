@@ -146,7 +146,7 @@ struct NotesChatView: View {
             }
             HStack(alignment: .bottom, spacing: 12) {
                 PhotosPicker(selection: $selection, matching: .images) {
-                    Image(systemName: "photo").padding(6)
+                    Image(systemName: "plus").padding(6)
                 }
                 .accessibilityLabel("Choose photo")
                 .disabled(preparingPhoto)

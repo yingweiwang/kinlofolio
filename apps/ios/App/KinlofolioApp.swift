@@ -591,6 +591,8 @@ private struct PairedChatView: View {
     let serverAllowed: Bool
     let active: Bool
     let onRename: () -> Void
+    @AppStorage(AccountProfile.displayNameKey) private var accountName = ""
+    @State private var contactNames: [UUID: String] = [:]
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingSettings = false
@@ -744,6 +746,9 @@ private struct PairedChatView: View {
         } message: { _ in
             Text("The message will disappear from updated Kinlofolio chats when they sync. Saved copies may still exist.")
         }
+        .task(id: active) {
+            if active { loadContactNames() }
+        }
         .task(id: selectedPhoto) {
             guard let item = selectedPhoto else { return }
             preparingPhoto = true
@@ -860,6 +865,23 @@ private struct PairedChatView: View {
 
     private var message: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    private func loadContactNames() {
+        let contacts = (try? PairedChats.rooms()) ?? []
+        contactNames = Dictionary(contacts.compactMap { contact in
+            guard contact.ownerUsername == room.ownerUsername,
+                  contact.kind != .group,
+                  let key = try? TestDeviceIdentity.PublicKey(encoded: contact.peerKey)
+            else { return nil }
+            return (GroupChatCrypto.deviceID(for: key.key.rawRepresentation), contact.title)
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func senderName(for message: PairedChatMessage) -> String {
+        if message.outgoing { return ChatQRCode.normalizedName(accountName) ?? "You" }
+        guard let deviceID = message.senderDeviceID else { return room.title }
+        return contactNames[deviceID] ?? "Group member · " + deviceID.uuidString.prefix(6)
+    }
+
     private var transcript: some View {
         ScrollViewReader { scroll in
             ScrollView {
@@ -872,7 +894,7 @@ private struct PairedChatView: View {
                     }
                     TinodeConversationPreview(
                         messages: chat.messages, peerReadThrough: chat.peerReadThrough,
-                        pinnedMessageID: room.pinnedMessageID, onTogglePin: togglePin,
+                        senderName: senderName, pinnedMessageID: room.pinnedMessageID, onTogglePin: togglePin,
                         onReply: reply, onForward: forward, onRecall: recall,
                         canRecall: canRecall, onDelete: delete
                     )
