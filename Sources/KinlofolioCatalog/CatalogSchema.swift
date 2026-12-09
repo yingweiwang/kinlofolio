@@ -76,7 +76,9 @@ enum CatalogSchema {
       date_filename_json TEXT,
       date_import_json TEXT,
       search_body TEXT NOT NULL,
-      head_file_id TEXT NOT NULL
+      head_file_id TEXT NOT NULL,
+      edited_wall INTEGER NOT NULL,
+      edited_logical INTEGER NOT NULL
     );
     CREATE INDEX item_sort ON item(group_id, visible, sort_key, id);
     CREATE INDEX item_kind ON item(group_id, visible, kind, sort_key);
@@ -84,6 +86,7 @@ enum CatalogSchema {
     CREATE INDEX item_source ON item(group_id, source, source_ref);
     CREATE INDEX item_folder ON item(folder_id);
     CREATE INDEX item_year ON item(group_id, visible, sort_year, sort_month);
+    CREATE INDEX item_edited ON item(group_id, visible, edited_wall, edited_logical, id);
     CREATE TABLE item_row (
       rowid INTEGER PRIMARY KEY,
       item_id TEXT NOT NULL UNIQUE

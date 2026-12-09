@@ -46,6 +46,8 @@ struct ItemFacts {
     var folderName: String?
     var headFileID = UUID()
     var rowID: Int64 = 0
+    var editedWall: Int64 = 0
+    var editedLogical: Int32 = 0
 }
 
 extension Catalog {
@@ -162,7 +164,7 @@ extension Catalog {
             try mutateRegister(entity: op.entityType, id: op.entityID, field: field, value: value, stamp: op.hlc, observed: observed)
             if op.entityType == .item {
                 try mutateLiveness(itemID: op.entityID, value: .alive, stamp: op.hlc, observed: observedLiveness)
-                try refresh(op.entityID)
+                try refresh(op.entityID, stamp: op.hlc)
             } else {
                 try applyName(op.entityType, op.entityID, field: field)
             }
@@ -170,15 +172,15 @@ extension Catalog {
             var membership = try loadSet(itemID: op.entityID, set: set)
             membership.add(element: element, tag: addTag, region: region)
             try saveSet(itemID: op.entityID, set: set, membership)
-            try refresh(op.entityID)
+            try refresh(op.entityID, stamp: op.hlc)
         case .removeFromSet(let set, let element, let observedAddTags):
             var membership = try loadSet(itemID: op.entityID, set: set)
             membership.remove(element: element, observedTags: observedAddTags)
             try saveSet(itemID: op.entityID, set: set, membership)
-            try refresh(op.entityID)
+            try refresh(op.entityID, stamp: op.hlc)
         case .writeLiveness(let value, let observed):
             try mutateLiveness(itemID: op.entityID, value: value, stamp: op.hlc, observed: observed)
-            try refresh(op.entityID)
+            try refresh(op.entityID, stamp: op.hlc)
         case .createTag(let kind, let display, let normalized):
             let expected = TagIdentity.id(groupID: groupID, kind: kind, normalized: normalized)
             guard op.entityID == expected else { throw LibraryError("tag id does not match its normalized name") }
@@ -213,7 +215,7 @@ extension Catalog {
                  .text(file.blobID.storageString), .text(file.sha256Hex), .integer(file.byteCount), .text(file.mime),
                  file.filename.map(SQLiteValue.text) ?? .null, .text(file.role), .integer(op.hlc.wallMicros)]
             )
-            try refresh(op.entityID)
+            try refresh(op.entityID, stamp: op.hlc)
         }
     }
 
@@ -243,6 +245,8 @@ extension Catalog {
         facts.gpsLatitude = body.gpsLatitude
         facts.gpsLongitude = body.gpsLongitude
         facts.headFileID = UUID()
+        facts.editedWall = op.hlc.wallMicros
+        facts.editedLogical = op.hlc.logical
         let names = try names(for: body.tags.map(\.tagID))
         facts.tagNames = names.tags
         facts.personNames = names.people
@@ -278,9 +282,14 @@ extension Catalog {
         try insertItem(facts)
     }
 
-    func refresh(_ id: UUID) throws {
+    func refresh(_ id: UUID, stamp: ClockStamp? = nil) throws {
         guard try itemExists(id) else { return }
-        let facts = try loadFacts(id)
+        var facts = try loadFacts(id)
+        if let stamp, (stamp.wallMicros > facts.editedWall
+            || (stamp.wallMicros == facts.editedWall && stamp.logical >= facts.editedLogical)) {
+            facts.editedWall = stamp.wallMicros
+            facts.editedLogical = stamp.logical
+        }
         try updateItem(facts)
     }
 

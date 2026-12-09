@@ -175,7 +175,7 @@ extension Catalog {
             SELECT kind, author_device_id, created_wall, created_logical, source, source_ref, sha256, duplicate_of, dhash,
                    byte_count, mime, filename, width, height, page_count, original_blob, thumbnail_blob, screen_blob,
                    camera, lens, gps_lat, gps_lon, ocr_text, ocr_state, date_captured_json, date_filename_json,
-                   date_import_json, head_file_id
+                   date_import_json, head_file_id, edited_wall, edited_logical
             FROM item WHERE id = ?
             """,
             [.text(id.storageString)]
@@ -209,6 +209,8 @@ extension Catalog {
             loaded.filenameDate = try decodeDate(row.text(25))
             loaded.importDate = try decodeDate(row.text(26))
             loaded.headFileID = head
+            loaded.editedWall = row.int(28)
+            loaded.editedLogical = Int32(row.int(29))
             facts = loaded
         }
         guard var facts else { throw LibraryError("item not found") }
@@ -405,7 +407,7 @@ extension Catalog {
          "filename", "width", "height", "page_count", "original_blob", "thumbnail_blob", "screen_blob",
          "camera", "lens", "gps_lat", "gps_lon", "doc_type", "issuer", "expires_start", "expires_end",
          "expires_label", "ocr_text", "ocr_state", "date_captured_json", "date_filename_json", "date_import_json",
-         "search_body", "head_file_id"]
+         "search_body", "head_file_id", "edited_wall", "edited_logical"]
     }
 
     var itemColumns: String { itemColumnList.joined(separator: ", ") }
@@ -444,7 +446,8 @@ extension Catalog {
             expires.map { .integer($0.startMicros) } ?? .null, expires.map { .integer($0.endMicros) } ?? .null,
             expires?.label.map(SQLiteValue.text) ?? .null, facts.ocrText.map(SQLiteValue.text) ?? .null, .text(facts.ocrState),
             try dateValue(facts.captured), try dateValue(facts.filenameDate), try dateValue(facts.importDate),
-            .text(try searchBody(facts)), .text(facts.headFileID.storageString)
+            .text(try searchBody(facts)), .text(facts.headFileID.storageString),
+            .integer(facts.editedWall), .integer(Int64(facts.editedLogical))
         ]
     }
 

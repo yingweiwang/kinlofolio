@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
 import VisionKit
@@ -7,12 +8,12 @@ import KinlofolioCatalog
 import KinlofolioLibrary
 
 enum ImportBuilder {
-    static func photoRequest(data: Data, filename: String?, sourceRef: String?) -> ImportRequest {
+    static func photoRequest(data: Data, filename: String?, sourceRef: String?, source: ItemSource = .picker) -> ImportRequest {
         let metadata = ImageMetadataReader.read(data, filename: filename)
         let derivatives = ImageDerivatives.make(from: data)
         return ImportRequest(
             original: data, mime: mime(filename: filename, fallback: "image/jpeg"), filename: filename,
-            kind: .photo, source: .picker, sourceRef: sourceRef, thumbnail: derivatives.thumbnail,
+            kind: .photo, source: source, sourceRef: sourceRef, thumbnail: derivatives.thumbnail,
             screen: derivatives.screen, metadata: metadata
         )
     }
@@ -93,6 +94,44 @@ struct DocumentScanner: UIViewControllerRepresentable {
             var images: [UIImage] = []
             for index in 0..<scan.pageCount { images.append(scan.imageOfPage(at: index)) }
             onScan(images)
+        }
+    }
+}
+
+struct CameraCapture: UIViewControllerRepresentable {
+    var onCancel: () -> Void
+    var onPhoto: (Data) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.cameraCaptureMode = .photo
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onCancel: onCancel, onPhoto: onPhoto) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        nonisolated(unsafe) let onCancel: () -> Void
+        nonisolated(unsafe) let onPhoto: (Data) -> Void
+
+        init(onCancel: @escaping () -> Void, onPhoto: @escaping (Data) -> Void) {
+            self.onCancel = onCancel
+            self.onPhoto = onPhoto
+        }
+
+        nonisolated func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            onCancel()
+        }
+
+        nonisolated func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            let data = MainActor.assumeIsolated {
+                (info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.92)
+            }
+            if let data { onPhoto(data) } else { onCancel() }
         }
     }
 }

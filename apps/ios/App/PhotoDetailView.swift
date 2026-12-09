@@ -7,6 +7,7 @@ struct PhotoDetailView: View {
     @ObservedObject var library: GroupLibrary
     let itemID: UUID
     let audience: String
+    var editorsOnly = false
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var zoom: CGFloat = 1
     @State private var showOriginal = false
@@ -22,11 +23,17 @@ struct PhotoDetailView: View {
     var body: some View {
         Group {
             if let detail {
-                photoBody(detail)
+                if editorsOnly {
+                    meta(detail, showsImage: false)
+                } else {
+                    photoBody(detail)
+                }
             } else {
                 ContentUnavailableView("Photo unavailable", systemImage: "photo")
             }
         }
+        .onAppear { caption = library.detail(itemID)?.summary.caption ?? "" }
+        .onChange(of: itemID) { _, _ in caption = library.detail(itemID)?.summary.caption ?? "" }
     }
 
     private func photoBody(_ detail: ItemDetail) -> some View {
@@ -37,7 +44,6 @@ struct PhotoDetailView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(detail.summary.favorite ? "Unfavorite" : "Favorite") {
                         library.setFavorite(!detail.summary.favorite, items: [itemID])
-                        library.reloadMemories(text: "", browse: .all)
                     }
                 }
                 if let path = detail.summary.originalPath, let data = library.bytes(path) {
@@ -146,6 +152,9 @@ struct PhotoDetailView: View {
                     library.addTag(named: tagDraft, kind: tagKind, items: [itemID])
                     tagDraft = ""
                 }.disabled(tagDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                ForEach(tagSuggestions(detail)) { tag in
+                    Button("Add \(tag.displayName)") { library.addTag(named: tag.displayName, kind: tag.kind, items: [itemID]) }
+                }
                 ForEach(detail.suggestedTags, id: \.self) { name in
                     Button("Add imported tag \(name)") { library.acceptSuggested(name, kind: .general, item: itemID) }
                 }
@@ -154,14 +163,128 @@ struct PhotoDetailView: View {
                 Section("Places") { ForEach(detail.places) { Text($0.name) } }
             }
             Section {
-                Button("Delete", role: .destructive) { library.tombstone([itemID]) }
+                if detail.summary.visible {
+                    Button("Delete", role: .destructive) { library.tombstone([itemID]) }
+                } else {
+                    Button("Restore") { library.restore([itemID]) }
+                }
             }
         }
+    }
+
+    private func tagSuggestions(_ detail: ItemDetail) -> [TagRecord] {
+        library.tags.filter { tag in
+            !detail.tags.contains(where: { $0.id == tag.id }) &&
+            (tagDraft.isEmpty || tag.displayName.localizedCaseInsensitiveContains(tagDraft))
+        }.prefix(8).map { $0 }
     }
 
     private func exportDocument(_ detail: ItemDetail) -> ExportedFile? {
         guard let path = detail.summary.originalPath, let data = library.bytes(path) else { return nil }
         return ExportedFile(data: data, type: .image)
+    }
+}
+
+struct PhotoBrowser: View {
+    @ObservedObject var library: GroupLibrary
+    let itemID: UUID
+    let audience: String
+    var showsClose: Bool
+    var onClose: () -> Void
+    @Environment(\.horizontalSizeClass) private var horizontalSize
+    @State private var currentID: UUID
+
+    init(library: GroupLibrary, itemID: UUID, audience: String, showsClose: Bool, onClose: @escaping () -> Void) {
+        self.library = library
+        self.itemID = itemID
+        self.audience = audience
+        self.showsClose = showsClose
+        self.onClose = onClose
+        _currentID = State(initialValue: itemID)
+    }
+
+    private var wide: Bool { horizontalSize == .regular }
+    private var items: [ItemSummary] { library.memories }
+    private var current: ItemSummary? { items.first { $0.id == currentID } ?? items.first { $0.id == itemID } }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if wide {
+                    HStack(spacing: 0) {
+                        pager.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        PhotoDetailView(library: library, itemID: current?.id ?? itemID, audience: audience, editorsOnly: true)
+                            .id(current?.id ?? itemID)
+                            .frame(minWidth: 340, idealWidth: 400, maxWidth: 440)
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        pager.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        PhotoDetailView(library: library, itemID: current?.id ?? itemID, audience: audience, editorsOnly: true)
+                            .id(current?.id ?? itemID)
+                            .frame(maxHeight: 360)
+                    }
+                }
+            }
+            .navigationTitle(current?.title ?? current?.dateText ?? "Photo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if showsClose {
+                    ToolbarItem(placement: .cancellationAction) { Button("Close", action: onClose) }
+                }
+                if let current {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            library.setFavorite(!current.favorite, items: [current.id])
+                        } label: {
+                            Image(systemName: current.favorite ? "heart.fill" : "heart")
+                        }
+                        .accessibilityLabel(current.favorite ? "Unfavourite" : "Favourite")
+                    }
+                }
+            }
+        }
+    }
+
+    private var pager: some View {
+        TabView(selection: $currentID) {
+            ForEach(items) { item in
+                ZoomPhoto(library: library, item: item, audience: audience)
+                    .tag(item.id)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .background(Color.black)
+    }
+}
+
+private struct ZoomPhoto: View {
+    @ObservedObject var library: GroupLibrary
+    let item: ItemSummary
+    let audience: String
+    @State private var zoom: CGFloat = 1
+    @State private var showOriginal = false
+
+    var body: some View {
+        let path = (showOriginal || zoom > 1.15) ? (item.originalPath ?? item.screenPath) : (item.screenPath ?? item.thumbnailPath ?? item.originalPath)
+        Group {
+            if let image = ThumbnailCache.image(root: library.directory, relative: path) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .scaleEffect(zoom)
+                    .gesture(MagnificationGesture().onChanged { value in
+                        zoom = min(max(value, 1), 4)
+                        if DerivativePolicy.standard.usesOriginal(for: .zoom, requestedMaxEdge: Int(zoom * 2800)) {
+                            showOriginal = true
+                        }
+                    })
+                    .accessibilityLabel("\(item.caption ?? item.title ?? "Photo"), \(item.dateText), \(audience)")
+            } else {
+                ContentUnavailableView("No preview", systemImage: "photo")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

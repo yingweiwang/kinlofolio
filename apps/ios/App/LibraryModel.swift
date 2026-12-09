@@ -31,8 +31,94 @@ enum MemoryBrowse: Hashable {
 }
 
 enum DocumentBrowse: Hashable {
-    case all, scans, needsReview, trash
+    case all, scans, favorites, needsReview, trash
     case folder(UUID)
+}
+
+struct LibraryFilters: Equatable {
+    var favoriteOnly = false
+    var tagIDs: [UUID] = []
+    var year: Int?
+    var endYear: Int?
+    var sort: LibrarySort = .dateDescending
+
+    var dateConstraint: DateConstraint? {
+        guard let year, let start = DateSpec.year(year) else { return nil }
+        let end = DateSpec.year(endYear ?? year) ?? start
+        let lower = min(start.startMicros, end.startMicros)
+        let upper = max(start.endMicros, end.endMicros)
+        return DateConstraint(mode: .overlaps, startMicros: lower, endMicros: upper)
+    }
+}
+
+struct LibraryFilterForm: View {
+    @Binding var filters: LibraryFilters
+    var tags: [TagRecord]
+    @State private var limitDate = false
+    @State private var fromYear = 1985
+    @State private var throughYear = 1985
+
+    var body: some View {
+        Form {
+            Section("Sort") {
+                Picker("Order", selection: $filters.sort) {
+                    Text("Date taken, newest").tag(LibrarySort.dateDescending)
+                    Text("Date taken, oldest").tag(LibrarySort.dateAscending)
+                    Text("Date added").tag(LibrarySort.added)
+                    Text("Title").tag(LibrarySort.title)
+                    Text("Recently edited").tag(LibrarySort.edited)
+                }
+            }
+            Section("Filters") {
+                Toggle("Favourites only", isOn: $filters.favoriteOnly)
+                Toggle("Limit to a date or range", isOn: $limitDate)
+                if limitDate {
+                    Stepper("From \(fromYear)", value: $fromYear, in: 1...9999)
+                    Stepper("Through \(throughYear)", value: $throughYear, in: 1...9999)
+                }
+            }
+            if !tags.isEmpty {
+                Section("Tags") {
+                    ForEach(tags) { tag in
+                        Button {
+                            if filters.tagIDs.contains(tag.id) {
+                                filters.tagIDs.removeAll { $0 == tag.id }
+                            } else {
+                                filters.tagIDs.append(tag.id)
+                            }
+                        } label: {
+                            HStack {
+                                Text(tag.displayName)
+                                Spacer()
+                                if filters.tagIDs.contains(tag.id) {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .onAppear {
+            limitDate = filters.year != nil
+            fromYear = filters.year ?? 1985
+            throughYear = filters.endYear ?? filters.year ?? 1985
+        }
+        .onChange(of: limitDate) { _, _ in writeDate() }
+        .onChange(of: fromYear) { _, _ in writeDate() }
+        .onChange(of: throughYear) { _, _ in writeDate() }
+    }
+
+    private func writeDate() {
+        if limitDate {
+            filters.year = min(fromYear, throughYear)
+            filters.endYear = max(fromYear, throughYear)
+        } else {
+            filters.year = nil
+            filters.endYear = nil
+        }
+    }
 }
 
 @MainActor
@@ -82,6 +168,7 @@ final class GroupLibrary: ObservableObject {
     @Published var folders: [FolderRecord] = []
     @Published var timeline: [TimelineBucket] = []
     @Published var errorMessage: String?
+    @Published private(set) var revision = 0
     private let catalog: Catalog?
 
     init(group: PreviewGroup, directory: URL, deviceID: UUID) {
@@ -104,16 +191,19 @@ final class GroupLibrary: ObservableObject {
         }
     }
 
-    func reloadMemories(text: String, browse: MemoryBrowse) {
+    func reloadMemories(text: String, browse: MemoryBrowse, filters: LibraryFilters = LibraryFilters()) {
         guard let catalog else { return }
         do {
-            var query = LibraryQuery(text: text.isEmpty ? nil : text, kinds: [.photo], limit: 400)
+            var query = LibraryQuery(text: text.isEmpty ? nil : text, kinds: [.photo], favoriteOnly: filters.favoriteOnly, sort: filters.sort, limit: 500)
+            query.date = filters.dateConstraint
+            query.tagAll = filters.tagIDs
             switch browse {
             case .all, .timeline: break
             case .favorites: query.favoriteOnly = true
             case .needsReview: query.dateQuality = .needsReview
             case .trash: query.deletedOnly = true
-            case .tag(let id): query.tagAll = [id]
+            case .tag(let id):
+                if !query.tagAll.contains(id) { query.tagAll.append(id) }
             case .album(let id): query.albumID = id
             case .place(let id): query.placeID = id
             }
@@ -125,12 +215,15 @@ final class GroupLibrary: ObservableObject {
         }
     }
 
-    func reloadDocuments(text: String, browse: DocumentBrowse) {
+    func reloadDocuments(text: String, browse: DocumentBrowse, filters: LibraryFilters = LibraryFilters()) {
         guard let catalog else { return }
         do {
-            var query = LibraryQuery(text: text.isEmpty ? nil : text, kinds: browse == .scans ? [.scan] : [.document, .scan], limit: 400)
+            var query = LibraryQuery(text: text.isEmpty ? nil : text, kinds: browse == .scans ? [.scan] : [.document, .scan], favoriteOnly: filters.favoriteOnly, sort: filters.sort, limit: 500)
+            query.date = filters.dateConstraint
+            query.tagAll = filters.tagIDs
             switch browse {
             case .all, .scans: break
+            case .favorites: query.favoriteOnly = true
             case .needsReview: query.dateQuality = .needsReview
             case .trash: query.deletedOnly = true
             case .folder(let id): query.folderID = id
@@ -152,6 +245,7 @@ final class GroupLibrary: ObservableObject {
         do {
             let results = try catalog.importMany(requests)
             ThumbnailCache.images.removeAllObjects()
+            revision += 1
             return results
         } catch {
             errorMessage = error.localizedDescription
@@ -194,6 +288,11 @@ final class GroupLibrary: ObservableObject {
 
     private func mutate(_ body: (Catalog) throws -> Void) {
         guard let catalog else { return }
-        do { try body(catalog) } catch { errorMessage = error.localizedDescription }
+        do {
+            try body(catalog)
+            revision += 1
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }

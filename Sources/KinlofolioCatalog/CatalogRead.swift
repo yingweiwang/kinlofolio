@@ -244,7 +244,7 @@ extension Catalog {
             SELECT id, kind, title, caption, filename, favorite, visible, deletion_conflict, date_start, date_end,
                    date_precision, date_certainty, date_label, date_origin, date_tz, date_needs_review, sort_key,
                    created_wall, thumbnail_blob, screen_blob, original_blob, mime, byte_count, folder_id, duplicate_of,
-                   page_count, ocr_state
+                   page_count, ocr_state, edited_wall, edited_logical
             FROM item WHERE id IN (\(marks))
             """,
             ids.map { .text($0.storageString) }
@@ -260,7 +260,8 @@ extension Catalog {
                 originalPath: blobPath(.original, row.text(20)), mime: row.text(21) ?? "", byteCount: row.int(22),
                 tagNames: [], personNames: [], placeNames: [], albumNames: [],
                 folderID: UUID(uuidString: row.text(23) ?? ""), duplicateOf: UUID(uuidString: row.text(24) ?? ""),
-                pageCount: row.isNull(25) ? nil : Int(row.int(25)), ocrState: row.text(26) ?? "none"
+                pageCount: row.isNull(25) ? nil : Int(row.int(25)), ocrState: row.text(26) ?? "none",
+                editedWall: row.int(27), editedLogical: Int32(row.int(28))
             )
             byID[id] = summary
         }
@@ -431,6 +432,14 @@ extension Catalog {
                 bindings.append(.integer(cursor.sortKey))
                 bindings.append(.integer(cursor.sortKey))
                 bindings.append(.text(cursor.id.storageString))
+            case .edited:
+                clauses.append("(item.edited_wall < ? OR (item.edited_wall = ? AND item.edited_logical < ?) OR (item.edited_wall = ? AND item.edited_logical = ? AND item.id < ?))")
+                bindings.append(.integer(cursor.sortKey))
+                bindings.append(.integer(cursor.sortKey))
+                bindings.append(.integer(cursor.tie))
+                bindings.append(.integer(cursor.sortKey))
+                bindings.append(.integer(cursor.tie))
+                bindings.append(.text(cursor.id.storageString))
             case .title:
                 break
             }
@@ -444,6 +453,7 @@ extension Catalog {
             case .dateDescending: order = "ORDER BY item.sort_key DESC, item.id DESC"
             case .dateAscending: order = "ORDER BY item.sort_key ASC, item.id ASC"
             case .added: order = "ORDER BY item.created_wall DESC, item.id DESC"
+            case .edited: order = "ORDER BY item.edited_wall DESC, item.edited_logical DESC, item.id DESC"
             case .title: order = "ORDER BY item.title COLLATE NOCASE ASC, item.id ASC"
             }
         }

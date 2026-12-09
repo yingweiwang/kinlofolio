@@ -28,13 +28,16 @@ public struct ItemSummary: Identifiable, Equatable, Sendable {
     public var duplicateOf: UUID?
     public var pageCount: Int?
     public var ocrState: String
+    public var editedWall: Int64
+    public var editedLogical: Int32
 
     public init(id: UUID, kind: ItemKind, title: String?, caption: String?, filename: String?, favorite: Bool,
                 visible: Bool, deletionConflict: Bool, dateText: String, dateOrigin: DateOrigin?,
                 needsDateReview: Bool, sortKey: Int64, createdWall: Int64, thumbnailPath: String?,
                 screenPath: String?, originalPath: String?, mime: String, byteCount: Int64, tagNames: [String],
                 personNames: [String], placeNames: [String], albumNames: [String], folderID: UUID?,
-                duplicateOf: UUID?, pageCount: Int?, ocrState: String) {
+                duplicateOf: UUID?, pageCount: Int?, ocrState: String, editedWall: Int64 = 0,
+                editedLogical: Int32 = 0) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -61,6 +64,8 @@ public struct ItemSummary: Identifiable, Equatable, Sendable {
         self.duplicateOf = duplicateOf
         self.pageCount = pageCount
         self.ocrState = ocrState
+        self.editedWall = editedWall
+        self.editedLogical = editedLogical
     }
 }
 

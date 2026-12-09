@@ -338,6 +338,23 @@ public final class Catalog {
         if version != Int64(LibrarySchema.version) {
             throw LibraryError("unsupported catalog schema \(version)")
         }
+        try ensureEditedColumns()
+    }
+
+    /// `edited_wall` is the projection used by "recently edited". Older catalog files predate the column.
+    func ensureEditedColumns() throws {
+        var names: Set<String> = []
+        try db.query("PRAGMA table_info(item)") { row in
+            if let name = row.text(1) { names.insert(name) }
+        }
+        if !names.contains("edited_wall") {
+            try db.execute("ALTER TABLE item ADD COLUMN edited_wall INTEGER NOT NULL DEFAULT 0")
+        }
+        if !names.contains("edited_logical") {
+            try db.execute("ALTER TABLE item ADD COLUMN edited_logical INTEGER NOT NULL DEFAULT 0")
+        }
+        try db.execute("UPDATE item SET edited_wall = created_wall WHERE edited_wall = 0")
+        try db.execute("CREATE INDEX IF NOT EXISTS item_edited ON item(group_id, visible, edited_wall, edited_logical, id)")
     }
 
     func loadClock() throws {

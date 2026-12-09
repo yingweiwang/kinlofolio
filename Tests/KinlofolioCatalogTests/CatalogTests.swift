@@ -159,6 +159,33 @@ final class CatalogTests: XCTestCase {
         try oracle(original)
     }
 
+    func testEditedSortFollowsTheLatestChange() throws {
+        let catalog = try makeCatalog()
+        defer { remove(catalog) }
+        let older = try importPhoto(catalog, caption: "older letter", bytes: Data("older".utf8))
+        let newer = try importPhoto(catalog, caption: "newer letter", bytes: Data("newer".utf8))
+        XCTAssertEqual(try catalog.search(LibraryQuery(sort: .edited)).map(\.id), [newer, older])
+        try catalog.setCaption("rewritten", itemID: older)
+        let edited = try catalog.search(LibraryQuery(sort: .edited))
+        XCTAssertEqual(edited.map(\.id), [older, newer])
+        XCTAssertGreaterThan(edited[0].editedLogical, edited[1].editedLogical)
+        var page = LibraryQuery(sort: .edited, limit: 1)
+        let first = try catalog.search(page)
+        XCTAssertEqual(first.map(\.id), [older])
+        page.cursor = SortCursor(sortKey: first[0].editedWall, id: first[0].id, tie: Int64(first[0].editedLogical))
+        XCTAssertEqual(try catalog.search(page).map(\.id), [newer])
+
+        try catalog.setFavorite(true, itemIDs: [newer])
+        try catalog.tombstone(itemIDs: [older])
+        XCTAssertEqual(try catalog.search(LibraryQuery(favoriteOnly: true, sort: .edited)).map(\.id), [newer])
+        XCTAssertEqual(try catalog.search(LibraryQuery(deletedOnly: true, sort: .added)).map(\.id), [older])
+        try catalog.restore(itemIDs: [older])
+        XCTAssertEqual(try catalog.search(LibraryQuery(sort: .edited)).map(\.id), [older, newer])
+        try catalog.setTitle("Zebra", itemID: newer)
+        try catalog.setTitle("Alpha", itemID: older)
+        XCTAssertEqual(try catalog.search(LibraryQuery(sort: .title, limit: 2)).map(\.title), ["Alpha", "Zebra"])
+    }
+
     func testKeysetPaginationAndSavedSearch() throws {
         let catalog = try makeCatalog()
         defer { remove(catalog) }

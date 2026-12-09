@@ -20,7 +20,7 @@ One catalog file per group. Blob ids are random. The SHA-256 of an original is a
 
 `op_log` is append-only. `action_json` is one `LibraryOperation` object. Replaying that log rebuilds items, tags, albums, places, folders, membership and versions. It does not rebuild thumbnails, screen JPEGs, OCR text or difference hashes.
 
-`item` is the materialized photo or document. `visible = 0` is a tombstone. `date_start` is inclusive and `date_end` is exclusive, in microseconds of a floating Gregorian wall clock. `search_body` is the token string described below.
+`item` is the materialized photo or document. `visible = 0` is a tombstone; restore writes the item alive again. `date_start` is inclusive and `date_end` is exclusive, in microseconds of a floating Gregorian wall clock. `search_body` is the token string described below. `created_wall` is the import time. `edited_wall` and `edited_logical` are the hybrid clock of the last metadata change (caption, tags, date, favourite, trash, restore). Saving a thumbnail does not move them. Sort `edited` uses that pair, newest first. Sort `added` uses `created_wall`. Sort `dateDescending` and `dateAscending` use `sort_key`, the midpoint of the effective date.
 
 `item_fts` is FTS5 `unicode61` over `search_body`, which is already split on spaces. `item_date_rt` is an R-tree of Unix day numbers (`dmin` inclusive, `dmax` exclusive). Queries still apply the microsecond predicate; the R-tree only narrows candidates.
 

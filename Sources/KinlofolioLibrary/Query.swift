@@ -1,7 +1,15 @@
 import Foundation
 
 public enum LibrarySort: String, Codable, Sendable {
-    case dateDescending, dateAscending, title, added
+    /// Capture or user date, newest first. This is the date the photo was taken when one is known.
+    case dateDescending
+    /// Capture or user date, oldest first.
+    case dateAscending
+    case title
+    /// Import time, newest first.
+    case added
+    /// Last metadata change, newest first. Derived files do not move this.
+    case edited
 }
 
 public enum DateQualityFilter: String, Codable, Sendable {
@@ -49,9 +57,29 @@ public struct DateConstraint: Codable, Equatable, Sendable {
 public struct SortCursor: Codable, Equatable, Sendable {
     public var sortKey: Int64
     public var id: UUID
-    public init(sortKey: Int64, id: UUID) {
+    /// Second key for sorts that need one, such as the logical clock of `.edited`.
+    public var tie: Int64
+
+    public init(sortKey: Int64, id: UUID, tie: Int64 = 0) {
         self.sortKey = sortKey
         self.id = id
+        self.tie = tie
+    }
+
+    private enum CodingKeys: String, CodingKey { case sortKey, id, tie }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sortKey = try container.decode(Int64.self, forKey: .sortKey)
+        id = try container.decode(UUID.self, forKey: .id)
+        tie = try container.decodeIfPresent(Int64.self, forKey: .tie) ?? 0
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(sortKey, forKey: .sortKey)
+        try container.encode(id, forKey: .id)
+        try container.encode(tie, forKey: .tie)
     }
 }
 

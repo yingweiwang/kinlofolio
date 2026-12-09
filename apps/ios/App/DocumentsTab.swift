@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import PhotosUI
 import UniformTypeIdentifiers
 import PDFKit
 import VisionKit
@@ -12,10 +14,18 @@ struct DocumentsTab: View {
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var browse: DocumentBrowse? = .all
     @State private var search = ""
+    @State private var filters = LibraryFilters()
     @State private var selected: UUID?
+    @State private var multiSelect = false
+    @State private var picked: Set<UUID> = []
     @State private var showFilters = false
     @State private var showImporter = false
     @State private var showScanner = false
+    @State private var showPhotos = false
+    @State private var showCamera = false
+    @State private var showTagSheet = false
+    @State private var showDateSheet = false
+    @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
     @State private var columnVisibility = NavigationSplitViewVisibility.all
 
@@ -46,13 +56,15 @@ struct DocumentsTab: View {
                 }
             }
         }
-        .onAppear { library.reloadDocuments(text: search, browse: browse ?? .all) }
+        .onAppear { reload() }
         .onChange(of: groupID) { _, _ in
             selected = nil
-            library.reloadDocuments(text: search, browse: browse ?? .all)
+            reload()
         }
-        .onChange(of: search) { _, _ in library.reloadDocuments(text: search, browse: browse ?? .all) }
-        .onChange(of: browse) { _, _ in library.reloadDocuments(text: search, browse: browse ?? .all) }
+        .onChange(of: search) { _, _ in reload() }
+        .onChange(of: browse) { _, _ in reload() }
+        .onChange(of: filters) { _, _ in reload() }
+        .onChange(of: library.revision) { _, _ in reload() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .image, .plainText, .data], allowsMultipleSelection: true) { result in
             importFiles(result)
         }
@@ -65,8 +77,18 @@ struct DocumentsTab: View {
                         if !text.isEmpty { library.setOCR(item: id, text: text) }
                         selected = id
                     }
-                    library.reloadDocuments(text: search, browse: browse ?? .all)
+                    reload()
                 }
+            }
+        }
+        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 40, matching: .images)
+        .onChange(of: photoItems) { _, items in importPicker(items) }
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraCapture(onCancel: { showCamera = false }) { data in
+                showCamera = false
+                let request = ImportBuilder.fileRequest(data: data, filename: "camera.jpg")
+                library.importRequests([request])
+                reload()
             }
         }
     }
@@ -76,6 +98,7 @@ struct DocumentsTab: View {
             Section(group.audience) {
                 row(.all, "All documents", "doc")
                 row(.scans, "Scans", "doc.viewfinder")
+                row(.favorites, "Favourites", "heart")
                 row(.needsReview, "Needs a date", "questionmark.circle")
                 row(.trash, "Recently deleted", "trash")
             }
@@ -104,9 +127,8 @@ struct DocumentsTab: View {
                 ContentUnavailableView("No documents", systemImage: "doc", description: Text("Import a file or scan a page. \(group.audience)."))
             } else {
                 List(library.documents) { item in
-                    Button { selected = item.id } label: { documentRow(item) }
-                        .buttonStyle(.plain)
-                        .listRowBackground(selected == item.id && wide ? Color.accentColor.opacity(0.12) : Color.clear)
+                    documentRow(item)
+                        .listRowBackground(selected == item.id && wide && !multiSelect ? Color.accentColor.opacity(0.12) : Color.clear)
                 }
             }
         }
@@ -119,39 +141,111 @@ struct DocumentsTab: View {
                     }
                 }
             }
-            ToolbarItem(placement: .principal) {
-                Text(group.audience).font(.caption).foregroundStyle(.secondary)
-            }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showImporter = true } label: { Image(systemName: "square.and.arrow.down") }
+                Menu {
+                    Button("Photo library", systemImage: "photo.on.rectangle") { showPhotos = true }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button("Camera", systemImage: "camera") { showCamera = true }
+                    }
+                    Button("Files", systemImage: "folder") { showImporter = true }
+                } label: {
+                    Image(systemName: "plus")
+                }
             }
             if scanSupported {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showScanner = true } label: { Image(systemName: "doc.viewfinder") }
                 }
             }
-            if !wide {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showFilters = true } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showFilters = true } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
+                    .accessibilityLabel("Sort and filter")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(multiSelect ? "Done" : "Select") {
+                    multiSelect.toggle()
+                    if !multiSelect { picked.removeAll() }
+                }
+            }
+            if multiSelect && !picked.isEmpty {
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Button("Tag") { showTagSheet = true }
+                    Button("Date") { showDateSheet = true }
+                    Button("Favourite") { library.setFavorite(true, items: Array(picked)) }
+                    if browse == .trash {
+                        Button("Restore") { library.restore(Array(picked)); picked.removeAll() }
+                    } else {
+                        Button("Delete", role: .destructive) { library.tombstone(Array(picked)); picked.removeAll() }
+                    }
                 }
             }
         }
         .sheet(isPresented: $showFilters) {
             NavigationStack {
-                filterList.navigationTitle("Browse")
+                LibraryFilterForm(filters: $filters, tags: library.tags)
+                    .navigationTitle("Sort and filter")
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showFilters = false } } }
+            }
+        }
+        .sheet(isPresented: $showTagSheet) {
+            NavigationStack {
+                List {
+                    ForEach(library.tags) { tag in
+                        Button(tag.displayName) {
+                            library.addTag(named: tag.displayName, kind: tag.kind, items: Array(picked))
+                            showTagSheet = false
+                        }
+                    }
+                }
+                .navigationTitle("Tag \(picked.count)")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showTagSheet = false } } }
+            }
+        }
+        .sheet(isPresented: $showDateSheet) {
+            NavigationStack {
+                Form {
+                    DateEditor(initial: nil) { spec in
+                        library.setUserDate(spec, items: Array(picked))
+                        showDateSheet = false
+                    }
+                }
+                .navigationTitle("Date for \(picked.count)")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showDateSheet = false } } }
             }
         }
         .overlay { if importing { ProgressView("Importing").padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
     }
 
     private func documentRow(_ item: ItemSummary) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(item.title ?? item.filename ?? "Document").font(.body)
-            Text("\(item.dateText) · \(group.audience)").font(.caption).foregroundStyle(.secondary)
-            if !item.tagNames.isEmpty {
-                Text(item.tagNames.joined(separator: ", ")).font(.caption2).foregroundStyle(.secondary)
+        HStack {
+            if multiSelect {
+                Image(systemName: picked.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(picked.contains(item.id) ? Color.accentColor : .secondary)
             }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title ?? item.filename ?? "Document").font(.body)
+                Text("\(item.dateText) · \(group.audience)").font(.caption).foregroundStyle(.secondary)
+                if !item.tagNames.isEmpty {
+                    Text(item.tagNames.joined(separator: ", ")).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if multiSelect {
+                    if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) }
+                } else {
+                    selected = item.id
+                }
+            }
+            Spacer()
+            Button {
+                library.setFavorite(!item.favorite, items: [item.id])
+            } label: {
+                Image(systemName: item.favorite ? "heart.fill" : "heart")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.favorite ? "Unfavourite" : "Favourite")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityLabel("\(item.title ?? "Document"), \(item.dateText), \(group.audience)")
@@ -171,6 +265,7 @@ struct DocumentsTab: View {
         switch browse ?? .all {
         case .all: return "All documents"
         case .scans: return "Scans"
+        case .favorites: return "Favourites"
         case .needsReview: return "Needs a date"
         case .trash: return "Recently deleted"
         case .folder(let id): return library.folders.first { $0.id == id }?.name ?? "Folder"
@@ -192,10 +287,31 @@ struct DocumentsTab: View {
             await MainActor.run {
                 library.importRequests(requests)
                 importing = false
-                library.reloadDocuments(text: search, browse: browse ?? .all)
+                reload()
             }
         }
     }
+
+    private func importPicker(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        importing = true
+        Task {
+            var requests: [ImportRequest] = []
+            for item in items {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    requests.append(ImportBuilder.fileRequest(data: data, filename: "photo.jpg"))
+                }
+            }
+            await MainActor.run {
+                library.importRequests(requests)
+                importing = false
+                photoItems = []
+                reload()
+            }
+        }
+    }
+
+    private func reload() { library.reloadDocuments(text: search, browse: browse ?? .all, filters: filters) }
 }
 
 struct DocumentDetailView: View {
@@ -225,6 +341,14 @@ struct DocumentDetailView: View {
             .navigationTitle(detail.summary.title ?? "Document")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        library.setFavorite(!detail.summary.favorite, items: [itemID])
+                    } label: {
+                        Image(systemName: detail.summary.favorite ? "heart.fill" : "heart")
+                    }
+                    .accessibilityLabel(detail.summary.favorite ? "Unfavourite" : "Favourite")
+                }
                 ToolbarItem(placement: .topBarTrailing) { Button("Export") { exporting = true } }
                 ToolbarItem(placement: .topBarTrailing) { Button("Add version") { showVersionImporter = true } }
             }
@@ -291,6 +415,11 @@ struct DocumentDetailView: View {
                         .font(.caption)
                 }
             }
+            Section("Date") {
+                DateEditor(initial: detail.userDate ?? detail.effectiveDate) { spec in
+                    library.setUserDate(spec, items: [itemID])
+                }
+            }
             Section("Scanned text") {
                 if let text = detail.ocrText, !text.isEmpty {
                     Text(text).font(.body).textSelection(.enabled)
@@ -311,9 +440,25 @@ struct DocumentDetailView: View {
                     library.addTag(named: tagDraft, kind: .general, items: [itemID])
                     tagDraft = ""
                 }.disabled(tagDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                ForEach(tagSuggestions(detail)) { tag in
+                    Button("Add \(tag.displayName)") { library.addTag(named: tag.displayName, kind: tag.kind, items: [itemID]) }
+                }
             }
-            Section { Button("Delete", role: .destructive) { library.tombstone([itemID]) } }
+            Section {
+                if detail.summary.visible {
+                    Button("Delete", role: .destructive) { library.tombstone([itemID]) }
+                } else {
+                    Button("Restore") { library.restore([itemID]) }
+                }
+            }
         }
+    }
+
+    private func tagSuggestions(_ detail: ItemDetail) -> [TagRecord] {
+        library.tags.filter { tag in
+            !detail.tags.contains(where: { $0.id == tag.id }) &&
+            (tagDraft.isEmpty || tag.displayName.localizedCaseInsensitiveContains(tagDraft))
+        }.prefix(8).map { $0 }
     }
 
     private func exportFile(_ detail: ItemDetail) -> ExportedFile {
