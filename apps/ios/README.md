@@ -145,7 +145,7 @@ BitChatNoiseExperiment is not linked into the app.
 
 ## Native Tinode Chats preview
 
-The separate integrated preview uses Kinlofolio's tabs with Tinode's UIKit client inside Chats. Encrypted Chats and Notes opens the existing Kinlofolio chat screen inside the preview's own app container.
+The separate integrated preview opens the encrypted Kinlofolio chat list and local Notes inside its own app container. Launch with the `-KFStandardTinodeTest` argument to test the standard Tinode UIKit client inside Chats. Use test conversations for that mode because standard Tinode messages are visible to the server.
 
 Prepare a new workspace from the `tinode-ios` checkout at `ce741d04`. The preparation script needs Ruby with the `xcodeproj` gem and a local file containing the relay API key.
 

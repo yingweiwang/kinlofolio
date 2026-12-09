@@ -149,14 +149,14 @@ private struct PairedChatsView: View {
 
     var body: some View {
         List {
+            NavigationLink(value: "notes") {
+                Label("Notes", systemImage: "note.text")
+            }
             NavigationLink {
                 ChatInvitationsView(inbox: inbox, serverAllowed: serverAllowed, onJoined: reload)
             } label: {
                 Label("Invitations", systemImage: "tray")
                     .badge(inbox.invitations.count)
-            }
-            NavigationLink(value: "notes") {
-                Label("Notes", systemImage: "note.text")
             }
             ForEach(rooms) { room in
                 NavigationLink(value: room.id) {
@@ -272,7 +272,6 @@ private struct ChatInvitationsView: View {
 }
 
 private struct ChatSettingsView: View {
-    @AppStorage("chat.tinodePreviewTopic") private var tinodePreviewTopic = ""
     let room: PairedChats.Room
     let serverAllowed: Bool
     let onRename: () -> Void
@@ -361,14 +360,6 @@ private struct ChatSettingsView: View {
                     if let muteError { Text(muteError).font(.footnote).foregroundStyle(.secondary) }
                 } footer: {
                     Text("New messages still arrive. The unread count is hidden for this chat on this device.")
-                }
-                Section {
-                    Toggle("Tinode conversation preview", isOn: Binding(
-                        get: { tinodePreviewTopic == room.topic },
-                        set: { tinodePreviewTopic = $0 ? room.topic : "" }
-                    ))
-                } footer: {
-                    Text("Preview the Tinode layout in one conversation at a time.")
                 }
                 Section {
                     Button("Delete chat", systemImage: "trash", role: .destructive) {
@@ -481,7 +472,6 @@ private struct ChatSettingsView: View {
 }
 
 private struct PairedChatView: View {
-    @AppStorage("chat.tinodePreviewTopic") private var tinodePreviewTopic = ""
     let room: PairedChats.Room
     let serverAllowed: Bool
     let active: Bool
@@ -516,8 +506,6 @@ private struct PairedChatView: View {
         let visible: Bool
         let relay: Bool
     }
-
-    private var usesTinodePreview: Bool { tinodePreviewTopic == room.topic }
 
     private var pinnedMessage: PairedChatMessage? {
         guard let id = room.pinnedMessageID else { return nil }
@@ -567,24 +555,17 @@ private struct PairedChatView: View {
 
             HStack(alignment: .bottom, spacing: 12) {
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                    Image(systemName: usesTinodePreview ? "plus" : "photo")
+                    Image(systemName: "plus")
                         .padding(6)
                 }
                 .accessibilityLabel("Choose photo")
                 .disabled(preparingPhoto || chat.sending || submission != nil || replyParent != nil)
-                if usesTinodePreview {
-                    TextField("Message", text: $draft, axis: .vertical)
-                        .focused($composerFocused)
-                        .lineLimit(1...4)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 16))
-                } else {
-                    TextField("Message", text: $draft, axis: .vertical)
-                        .focused($composerFocused)
-                        .textFieldStyle(.roundedBorder)
-                        .lineLimit(1...4)
-                }
+                TextField("Message", text: $draft, axis: .vertical)
+                    .focused($composerFocused)
+                    .lineLimit(1...4)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 16))
                 Button {
                     photoError = nil
                     messageActionStatus = nil
@@ -592,7 +573,7 @@ private struct PairedChatView: View {
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.title2)
-                        .tint(usesTinodePreview ? .green : .accentColor)
+                        .tint(.green)
                 }
                 .accessibilityLabel(photo == nil ? "Send message" : "Send photo")
                 .disabled(!serverAllowed || !chat.ready || chat.sending || submission != nil ||
@@ -774,16 +755,12 @@ private struct PairedChatView: View {
                             .foregroundStyle(.secondary)
                             .padding(.top, 30)
                     }
-                    if usesTinodePreview {
-                        TinodeConversationPreview(messages: chat.messages, peerReadThrough: chat.peerReadThrough,
-                                                  pinnedMessageID: room.pinnedMessageID, onTogglePin: togglePin,
-                                                  onReply: reply, onForward: forward,
-                                                  onRecall: recall, canRecall: canRecall, onDelete: delete)
-                    } else {
-                        ForEach(chat.messages, id: \.displayID) { message in
-                            standardMessageRow(message).id(message.displayID)
-                        }
-                    }
+                    TinodeConversationPreview(
+                        messages: chat.messages, peerReadThrough: chat.peerReadThrough,
+                        pinnedMessageID: room.pinnedMessageID, onTogglePin: togglePin,
+                        onReply: reply, onForward: forward, onRecall: recall,
+                        canRecall: canRecall, onDelete: delete
+                    )
                     Color.clear.frame(height: 1).id("latest-message")
                 }
                 .padding()
@@ -796,35 +773,6 @@ private struct PairedChatView: View {
                 scroll.scrollTo("latest-message", anchor: .bottom)
             }
         }
-    }
-
-    private func standardMessageRow(_ message: PairedChatMessage) -> some View {
-        let recallAction: ((PairedChatMessage) -> Void)? = canRecall(message) ? { recall($0) } : nil
-        return VStack(alignment: .trailing, spacing: 4) {
-            if let photo = message.photo, let image = UIImage(data: photo) {
-                Image(uiImage: image)
-                    .resizable().scaledToFit()
-                    .frame(maxWidth: 260, maxHeight: 300)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-            } else {
-                Text(message.text).textSelection(.enabled)
-            }
-            if let status = message.deliveryStatus(peerReadThrough: chat.peerReadThrough) {
-                MessageDeliveryIndicator(status: status).font(.caption2)
-            }
-        }
-        .padding(12)
-        .background(message.outgoing ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 15))
-        .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
-        .contextMenu {
-            ChatMessageMenu(message: message, isPinned: room.pinnedMessageID == message.displayID,
-                            onTogglePin: togglePin, onReply: reply, onForward: forward,
-                            onRecall: recallAction, onDelete: delete)
-        }
-        .accessibilityLabel(message.outgoing
-            ? "You: \(message.photo == nil ? message.text : "Photo")"
-            : "Paired device: \(message.photo == nil ? message.text : "Photo")")
     }
 }
 

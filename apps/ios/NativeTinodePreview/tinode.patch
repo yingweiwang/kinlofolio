@@ -9,9 +9,20 @@
 +        set { EmbeddedTinodeView.root.show(newValue) }
 +    }
 +
-@@ -109,0 +117 @@
+@@ -82,0 +90 @@
++        guard PreviewLaunch.flag("KFStandardTinodeTest") else { return true }
+@@ -109,0 +118,2 @@
 +        window?.rootViewController = UIHostingController(rootView: PrototypeHome())
-@@ -246 +254 @@
++        guard PreviewLaunch.flag("KFStandardTinodeTest") else { return }
+@@ -136,0 +147 @@
++        guard PreviewLaunch.flag("KFStandardTinodeTest") else { return }
+@@ -141,0 +153 @@
++        guard PreviewLaunch.flag("KFStandardTinodeTest") else { return }
+@@ -146,0 +159 @@
++        guard PreviewLaunch.flag("KFStandardTinodeTest") else { return }
+@@ -163,0 +177 @@
++        guard PreviewLaunch.flag("KFStandardTinodeTest") else { return }
+@@ -246 +260 @@
 -        if let messageVC = UiUtils.topViewController(rootViewController: (UIApplication.shared.delegate as! AppDelegate).window?.rootViewController) as? MessageViewController, messageVC.topicName == topicName {
 +        if let messageVC = UiUtils.topViewController(rootViewController: (UIApplication.shared.delegate as! AppDelegate).tinodeRootViewController) as? MessageViewController, messageVC.topicName == topicName {
 --- a/Tinodios/UiUtils.swift
