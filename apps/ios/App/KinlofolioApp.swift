@@ -158,10 +158,10 @@ private struct PairedChatsView: View {
                 Label("Invitations", systemImage: "tray")
                     .badge(inbox.invitations.count)
             }
-            ForEach(rooms) { room in
+            ForEach(sortedRooms) { room in
                 NavigationLink(value: room.id) {
-                    Label(room.title, systemImage: "lock.bubble")
-                        .badge(room.unreadBadgeMuted == true ? 0 : inbox.unread[room.topic, default: 0])
+                    EncryptedConversationRow(room: room, preview: inbox.previews[room.topic],
+                                             unread: room.unreadBadgeMuted == true ? 0 : inbox.unread[room.topic, default: 0])
                 }
             }
             if let errorMessage { Text(errorMessage).foregroundStyle(.secondary) }
@@ -189,6 +189,16 @@ private struct PairedChatsView: View {
         }
     }
 
+    private var sortedRooms: [PairedChats.Room] {
+        rooms.sorted { first, second in
+            let firstActivity = inbox.previews[first.topic]?.timestamp ?? .distantPast
+            let secondActivity = inbox.previews[second.topic]?.timestamp ?? .distantPast
+            if firstActivity != secondActivity { return firstActivity > secondActivity }
+            let order = first.title.localizedStandardCompare(second.title)
+            return order == .orderedSame ? first.id < second.id : order == .orderedAscending
+        }
+    }
+
     private func reload() {
         do {
             let all = try PairedChats.rooms()
@@ -198,6 +208,49 @@ private struct PairedChatsView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+private struct EncryptedConversationRow: View {
+    let room: PairedChats.Room
+    let preview: ChatInvitationInbox.ConversationPreview?
+    let unread: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: room.kind == .group ? "person.2.fill" : "person.fill")
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 44, height: 44)
+                .background(Color.accentColor.opacity(0.12), in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(room.title).font(.headline).lineLimit(1)
+                Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            VStack(alignment: .trailing, spacing: 4) {
+                if let timestamp = preview?.timestamp {
+                    Text(timestamp, format: Calendar.current.isDateInToday(timestamp)
+                         ? .dateTime.hour().minute() : .dateTime.month(.abbreviated).day())
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                if unread > 0 {
+                    Text(unread, format: .number)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Color.accentColor, in: Capsule())
+                        .accessibilityLabel("\(unread) unread")
+                }
+            }
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var summary: String {
+        guard let preview else { return "Encrypted chat" }
+        return preview.outgoing ? "You: " + preview.text : preview.text
     }
 }
 

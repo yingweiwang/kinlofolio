@@ -704,6 +704,15 @@ final class PairedChatModel {
 @MainActor
 @Observable
 final class ChatInvitationInbox {
+    struct ConversationPreview: Equatable {
+        let id: String
+        let text: String
+        let timestamp: Date?
+        let outgoing: Bool
+    }
+
+    private(set) var previews: [String: ConversationPreview] = [:]
+    private var recentMessages: [String: [ConversationPreview]] = [:]
     private(set) var invitations: [String: ChatQRCode] = [:]
     private(set) var unread: [String: Int] = [:]
     private var unreadPositions: [String: [String: Int]] = [:]
@@ -738,6 +747,8 @@ final class ChatInvitationInbox {
             username = account?.username
             invitations = [:]
             unread = [:]
+            previews = [:]
+            recentMessages = [:]
             unreadPositions = [:]
             seenMessages = [:]
             cursors = [:]
@@ -749,6 +760,9 @@ final class ChatInvitationInbox {
         for topic in known { remove(topic) }
         let activeTopics = Set(rooms.map(\.topic))
         unread = unread.filter { activeTopics.contains($0.key) }
+        previews = previews.filter { activeTopics.contains($0.key) }
+        recentMessages = recentMessages.filter { activeTopics.contains($0.key) }
+        cursors = cursors.filter { activeTopics.contains($0.key) }
         unreadPositions = unreadPositions.filter { activeTopics.contains($0.key) }
         seenMessages = seenMessages.filter { activeTopics.contains($0.key) }
         let channels = rooms
@@ -829,6 +843,7 @@ final class ChatInvitationInbox {
         var cursor = cursors[channel.topic, default: 0]
         var positions = unreadPositions[channel.topic, default: [:]]
         var seen = seenMessages[channel.topic, default: []]
+        var recent = recentMessages[channel.topic, default: []]
         for _ in 0..<8 where cursor < tip {
             let end = min(cursor + 16, tip)
             let history = try await relay.history(after: cursor, through: end)
@@ -836,8 +851,14 @@ final class ChatInvitationInbox {
             for item in history {
                 if let message = try? PairedChats.openMessageFrame(item.ciphertext, room: channel, crypto: crypto,
                                                                    identity: identity),
-                   !message.outgoing, seen.insert(message.displayID).inserted, item.sequence > readThrough {
-                    positions[message.displayID] = item.sequence
+                   seen.insert(message.displayID).inserted {
+                    let text = message.photo == nil ? String(message.text.prefix(120)) : "Photo"
+                    recent.append(.init(id: message.displayID, text: text,
+                                        timestamp: item.relayTimestamp, outgoing: message.outgoing))
+                    if recent.count > 24 { recent.removeFirst() }
+                    if !message.outgoing, item.sequence > readThrough {
+                        positions[message.displayID] = item.sequence
+                    }
                 }
                 guard channel.kind != .group, let code = try? crypto.openInvitation(item.ciphertext),
                       code.kind == .groupInvitation, let topic = code.topic,
@@ -850,11 +871,15 @@ final class ChatInvitationInbox {
             cursors[channel.topic] = end
             unreadPositions[channel.topic] = positions
             seenMessages[channel.topic] = seen
+            recentMessages[channel.topic] = recent
         }
         let latestRead = try PairedChats.readPosition(in: channel) ?? tip
         let hidden = try PairedChats.hiddenMessages(in: channel)
         positions = positions.filter { $0.value > latestRead && !hidden.contains($0.key) }
         unreadPositions[channel.topic] = positions
         unread[channel.topic] = positions.count
+        recent.removeAll { hidden.contains($0.id) }
+        recentMessages[channel.topic] = recent
+        previews[channel.topic] = cursor == tip ? recent.last : nil
     }
 }
