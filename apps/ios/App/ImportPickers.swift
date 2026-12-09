@@ -70,21 +70,29 @@ struct DocumentScanner: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
-        let parent: DocumentScanner
-        init(_ parent: DocumentScanner) { self.parent = parent }
+        // VisionKit delivers these callbacks on the main thread. The closures are
+        // stored nonisolated so the delegate methods can call them without sending
+        // the coordinator into a main-actor closure.
+        nonisolated(unsafe) let onCancel: () -> Void
+        nonisolated(unsafe) let onScan: ([UIImage]) -> Void
 
-        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
-            MainActor.assumeIsolated { parent.onCancel() }
+        init(_ parent: DocumentScanner) {
+            self.onCancel = parent.onCancel
+            self.onScan = parent.onScan
         }
 
-        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
-            MainActor.assumeIsolated { parent.onCancel() }
+        nonisolated func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
+            onCancel()
         }
 
-        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+        nonisolated func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
+            onCancel()
+        }
+
+        nonisolated func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
             var images: [UIImage] = []
             for index in 0..<scan.pageCount { images.append(scan.imageOfPage(at: index)) }
-            MainActor.assumeIsolated { parent.onScan(images) }
+            onScan(images)
         }
     }
 }
