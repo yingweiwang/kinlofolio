@@ -1,8 +1,8 @@
 import SwiftUI
-import UIKit
+@preconcurrency import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
-import VisionKit
+@preconcurrency import VisionKit
 import PDFKit
 import KinlofolioCatalog
 import KinlofolioLibrary
@@ -70,30 +70,30 @@ struct DocumentScanner: UIViewControllerRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
-        // VisionKit delivers these callbacks on the main thread. The closures are
-        // stored nonisolated so the delegate methods can call them without sending
-        // the coordinator into a main-actor closure.
-        nonisolated(unsafe) let onCancel: () -> Void
-        nonisolated(unsafe) let onScan: ([UIImage]) -> Void
+    final class Coordinator: NSObject, @unchecked Sendable, VNDocumentCameraViewControllerDelegate {
+        let onCancel: @MainActor () -> Void
+        let onScan: @MainActor ([UIImage]) -> Void
 
+        @MainActor
         init(_ parent: DocumentScanner) {
             self.onCancel = parent.onCancel
             self.onScan = parent.onScan
         }
 
         nonisolated func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
-            onCancel()
+            MainActor.assumeIsolated { self.onCancel() }
         }
 
         nonisolated func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
-            onCancel()
+            MainActor.assumeIsolated { self.onCancel() }
         }
 
         nonisolated func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
-            var images: [UIImage] = []
-            for index in 0..<scan.pageCount { images.append(scan.imageOfPage(at: index)) }
-            onScan(images)
+            MainActor.assumeIsolated {
+                var images: [UIImage] = []
+                for index in 0..<scan.pageCount { images.append(scan.imageOfPage(at: index)) }
+                self.onScan(images)
+            }
         }
     }
 }
@@ -114,24 +114,28 @@ struct CameraCapture: UIViewControllerRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(onCancel: onCancel, onPhoto: onPhoto) }
 
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        nonisolated(unsafe) let onCancel: () -> Void
-        nonisolated(unsafe) let onPhoto: (Data) -> Void
+    final class Coordinator: NSObject, @unchecked Sendable, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onCancel: @MainActor () -> Void
+        let onPhoto: @MainActor (Data) -> Void
 
-        init(onCancel: @escaping () -> Void, onPhoto: @escaping (Data) -> Void) {
+        @MainActor
+        init(onCancel: @escaping @MainActor () -> Void, onPhoto: @escaping @MainActor (Data) -> Void) {
             self.onCancel = onCancel
             self.onPhoto = onPhoto
         }
 
         nonisolated func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            onCancel()
+            MainActor.assumeIsolated { self.onCancel() }
         }
 
         nonisolated func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            let data = MainActor.assumeIsolated {
-                (info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.92)
+            MainActor.assumeIsolated {
+                if let data = (info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.92) {
+                    self.onPhoto(data)
+                } else {
+                    self.onCancel()
+                }
             }
-            if let data { onPhoto(data) } else { onCancel() }
         }
     }
 }
