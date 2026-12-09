@@ -35,7 +35,6 @@ final class KinlofolioUITests: XCTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 20))
         add.tap()
         app.buttons["Add person"].tap()
-        app.buttons["person.gender"].tap()
         XCTAssertTrue(app.buttons["Female"].waitForExistence(timeout: 5))
         app.buttons["Male"].tap()
         let name = app.textFields["Name"]
@@ -63,7 +62,7 @@ final class KinlofolioUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts[person].waitForExistence(timeout: 15))
         app.staticTexts[person].tap()
-        XCTAssertEqual(app.buttons["person.gender"].label, "Gender, Male")
+        XCTAssertTrue(app.buttons["Male"].isSelected)
         XCTAssertEqual(app.switches["Date of birth accurate"].value as? String, "1")
         app.navigationBars.buttons["Cancel"].tap()
         app.buttons["Families"].tap()

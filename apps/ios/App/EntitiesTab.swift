@@ -279,12 +279,13 @@ private struct PersonEditor: View {
     let isNew: Bool
     let save: (PersonRecord) throws -> Void
 
-    private var genderLabel: String {
-        let saved = record.gender.trimmingCharacters(in: .whitespacesAndNewlines)
-        let selected = PersonRecord.Gender.allCases.first {
-            $0.rawValue.caseInsensitiveCompare(saved) == .orderedSame
+    private var gender: Binding<PersonRecord.Gender?> {
+        Binding {
+            let saved = record.gender.trimmingCharacters(in: .whitespacesAndNewlines)
+            return PersonRecord.Gender.allCases.first { $0.rawValue.caseInsensitiveCompare(saved) == .orderedSame }
+        } set: { selection in
+            if let selection { record.gender = selection.rawValue }
         }
-        return selected?.rawValue ?? (saved.isEmpty ? "Choose" : saved)
     }
 
     var body: some View {
@@ -300,13 +301,14 @@ private struct PersonEditor: View {
                 Picker("Status", selection: $record.status) {
                     ForEach(PersonRecord.Status.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                LabeledContent("Gender") {
-                    Menu(genderLabel) {
-                        ForEach(PersonRecord.Gender.allCases, id: \.self) { gender in
-                            Button(gender.rawValue) { record.gender = gender.rawValue }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Gender")
+                    Picker("Gender", selection: gender) {
+                        ForEach(PersonRecord.Gender.allCases, id: \.self) { option in
+                            Text(option.rawValue).tag(Optional(option))
                         }
                     }
-                    .accessibilityIdentifier("person.gender")
+                    .pickerStyle(.segmented)
                 }
             }
             EntityDateFields(title: "Date of birth", date: $record.birth)
