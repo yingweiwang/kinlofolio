@@ -119,6 +119,9 @@ struct PhotoDetailView: View {
                 if let origin = detail.effectiveDate?.origin {
                     LabeledContent("Date from", value: origin.rawValue)
                 }
+                Text("Scroll for the caption, tags, and date editor.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 if detail.summary.needsDateReview {
                     Text("This date needs a closer look.").font(.footnote).foregroundStyle(.secondary)
                 }
@@ -127,9 +130,6 @@ struct PhotoDetailView: View {
                         .font(.footnote)
                 }
             }
-            Section("Date") { DateEditor(initial: detail.userDate ?? detail.effectiveDate) { spec in
-                library.setUserDate(spec, items: [itemID])
-            } }
             Section("Caption") {
                 TextField("Caption", text: $caption, axis: .vertical)
                 Button("Save caption") { library.setCaption(caption, item: itemID) }
@@ -159,6 +159,11 @@ struct PhotoDetailView: View {
                     Button("Add imported tag \(name)") { library.acceptSuggested(name, kind: .general, item: itemID) }
                 }
             }
+            Section("Date") {
+                DateEditor(initial: detail.userDate ?? detail.effectiveDate) { spec in
+                    library.setUserDate(spec, items: [itemID])
+                }
+            }
             if !detail.places.isEmpty {
                 Section("Places") { ForEach(detail.places) { Text($0.name) } }
             }
@@ -170,6 +175,7 @@ struct PhotoDetailView: View {
                 }
             }
         }
+        .safeAreaPadding(.bottom, 12)
     }
 
     private func tagSuggestions(_ detail: ItemDetail) -> [TagRecord] {
@@ -222,7 +228,14 @@ struct PhotoBrowser: View {
                     }
                 } else {
                     VStack(spacing: 0) {
-                        photoWell(CGSize(width: geo.size.width, height: max(geo.size.height * 0.4, 180)))
+                        photoWell(CGSize(width: geo.size.width, height: max(geo.size.height * 0.36, 160)))
+                        Label("Scroll for caption, tags, and the date editor", systemImage: "chevron.down")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(Color(uiColor: .systemBackground))
+                            .accessibilityIdentifier("photo.editorHint")
                         inspector.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
@@ -251,7 +264,9 @@ struct PhotoBrowser: View {
                 }
             }
             .toolbar(.hidden, for: .tabBar)
+            .toolbarBackground(.visible, for: .navigationBar)
         }
+        .toolbar(.hidden, for: .tabBar)
         .accessibilityIdentifier("photo.viewer")
     }
 
@@ -263,50 +278,61 @@ struct PhotoBrowser: View {
     private func photoWell(_ size: CGSize) -> some View {
         let width = max(size.width, 1)
         let height = max(size.height, 1)
-        return TabView(selection: $currentID) {
-            ForEach(items) { item in
-                ZoomPhoto(library: library, item: item, audience: audience)
-                    .frame(width: width, height: height)
-                    .tag(item.id)
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(items) { item in
+                        FittedPhoto(library: library, item: item, audience: audience, width: width, height: height)
+                            .frame(width: width, height: height)
+                            .id(item.id)
+                    }
+                }
+                .scrollTargetLayout()
             }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: Binding<UUID?>(get: { currentID }, set: { if let new = $0 { currentID = new } }))
+            .scrollIndicators(.hidden)
+            .contentMargins(.horizontal, 0, for: .scrollContent)
+            .frame(width: width, height: height)
+            .background(Color.black)
+            .onAppear { proxy.scrollTo(currentID, anchor: .center) }
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        .frame(width: width, height: height)
-        .background(Color.black)
-        .clipped()
     }
 }
 
-private struct ZoomPhoto: View {
+private struct FittedPhoto: View {
     @ObservedObject var library: GroupLibrary
     let item: ItemSummary
     let audience: String
+    let width: CGFloat
+    let height: CGFloat
     @State private var zoom: CGFloat = 1
     @State private var showOriginal = false
 
     var body: some View {
-        let path = (showOriginal || zoom > 1.15) ? (item.originalPath ?? item.screenPath) : (item.screenPath ?? item.thumbnailPath ?? item.originalPath)
-        GeometryReader { geo in
-            Group {
-                if let image = ThumbnailCache.image(root: library.directory, relative: path) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .scaleEffect(zoom)
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .gesture(MagnificationGesture().onChanged { value in
-                            zoom = min(max(value, 1), 4)
-                            if DerivativePolicy.standard.usesOriginal(for: .zoom, requestedMaxEdge: Int(zoom * 2800)) {
-                                showOriginal = true
-                            }
-                        })
-                        .accessibilityLabel("\(item.caption ?? item.title ?? "Photo"), \(item.dateText), \(audience)")
-                } else {
-                    ContentUnavailableView("No preview", systemImage: "photo")
-                }
+        let path = (showOriginal || zoom > 1.05) ? (item.originalPath ?? item.screenPath) : (item.screenPath ?? item.thumbnailPath ?? item.originalPath)
+        ZStack {
+            Color.black
+            if let image = ThumbnailCache.image(root: library.directory, relative: path) {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: width, maxHeight: height)
+                    .scaleEffect(zoom)
+                    .gesture(MagnificationGesture().onChanged { value in
+                        let next = min(max(value, 1), 4)
+                        zoom = next
+                        if DerivativePolicy.standard.usesOriginal(for: .zoom, requestedMaxEdge: Int(next * 2800)) {
+                            showOriginal = true
+                        }
+                    })
+                    .accessibilityLabel("\(item.caption ?? item.title ?? "Photo"), \(item.dateText), \(audience)")
+            } else {
+                ContentUnavailableView("No preview", systemImage: "photo")
             }
-            .frame(width: geo.size.width, height: geo.size.height)
         }
+        .frame(width: width, height: height)
+        .clipped()
     }
 }
 

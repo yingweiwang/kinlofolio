@@ -15,7 +15,7 @@ Memories and Documents use a sample library generated on first launch. Home, Cha
    - iPhone 18 Pro (simulator). There is no plain "iPhone 18" simulator.
    - iPad Pro 13-inch (M5) (simulator)
    - Your iPhone 13 Pro Max or iPad Pro, connected
-5. Run. On an iPad, Memories is a sidebar plus a full-width grid. A photo opens full screen, with a details inspector you can hide. Documents keep the list beside a preview that uses the remaining width. On iPhone the photo grid is dense under month headings, and the viewer hides the tab bar so the date, caption and tag editors can scroll.
+5. Run. On an iPad, Memories is a sidebar plus one continuous photo grid. A small date label follows the photos you are looking at. A photo opens full screen, fitted and centered, with a details inspector you can hide. Documents keep the list beside a preview that uses the remaining width. On iPhone the grid fills each row, and the viewer hides the tab bar. The caption and tags are above the date editor; scroll if the editor is long.
 
 If a simulator name differs, use the name from **Window > Devices and Simulators** or `xcrun simctl list devices available`.
 

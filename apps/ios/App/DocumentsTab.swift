@@ -333,6 +333,7 @@ struct DocumentDetailView: View {
     @ObservedObject var library: GroupLibrary
     let itemID: UUID
     let audience: String
+    @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var tagDraft = ""
     @State private var showVersionImporter = false
     @State private var exporting = false
@@ -374,6 +375,8 @@ struct DocumentDetailView: View {
                 }
             }
             .fileExporter(isPresented: $exporting, document: exportFile(detail), contentType: .data, defaultFilename: detail.summary.filename ?? "document") { _ in }
+            .toolbar(horizontalSize == .compact ? .hidden : .automatic, for: .tabBar)
+            .safeAreaPadding(.bottom, horizontalSize == .compact ? 12 : 0)
     }
 
     private func documentLayout(_ detail: ItemDetail) -> some View {

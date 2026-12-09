@@ -302,7 +302,6 @@
 		A10000000000000000000035 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 997W5VQ6LA;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -310,17 +309,16 @@
 				PRODUCT_BUNDLE_IDENTIFIER = ca.kinlofolio.prototype.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kinlofolio.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kinlofolio";
-				TEST_TARGET_NAME = Kinlofolio;
 			};
 			name = Debug;
 		};
 		A10000000000000000000036 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 997W5VQ6LA;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -328,10 +326,10 @@
 				PRODUCT_BUNDLE_IDENTIFIER = ca.kinlofolio.prototype.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kinlofolio.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kinlofolio";
-				TEST_TARGET_NAME = Kinlofolio;
 			};
 			name = Release;
 		};

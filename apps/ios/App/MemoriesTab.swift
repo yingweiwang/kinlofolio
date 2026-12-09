@@ -16,7 +16,8 @@ struct MemoriesTab: View {
     @State private var viewerID: UUID?
     @State private var multiSelect = false
     @State private var picked: Set<UUID> = []
-    @State private var columns = 3
+    @State private var densityDelta = 0
+    @State private var topPhotoID: UUID?
     @State private var showFilters = false
     @State private var showTagSheet = false
     @State private var showDateSheet = false
@@ -28,16 +29,13 @@ struct MemoriesTab: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
     @State private var columnVisibility = NavigationSplitViewVisibility.all
-    @State private var didSizeGrid = false
     @State private var didAutoOpen = false
 
     private var wide: Bool { horizontalSize == .regular && verticalSize == .regular }
     private var group: PreviewGroup { SampleGroups.group(groupID) }
     private var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
     private var sectionGrain: SectionGrain {
-        if browse == .timeline { return .year }
-        if filters.sort == .dateDescending || filters.sort == .dateAscending { return .month }
-        return .flat
+        browse == .timeline ? .year : .flat
     }
 
     var body: some View {
@@ -56,7 +54,6 @@ struct MemoriesTab: View {
             }
         }
         .onAppear {
-            if !didSizeGrid { columns = wide ? 6 : 3; didSizeGrid = true }
             reload()
             openFirstIfAsked()
         }
@@ -158,8 +155,8 @@ struct MemoriesTab: View {
         .overlay { if importing { ProgressView("Importing").padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
         .onChange(of: photoItems) { _, items in importPhotos(items) }
         .simultaneousGesture(MagnificationGesture().onEnded { value in
-            if value > 1.2 { columns = max(2, columns - 1) }
-            else if value < 0.8 { columns = min(wide ? 8 : 6, columns + 1) }
+            if value > 1.2 { densityDelta = max(-3, densityDelta - 1) }
+            else if value < 0.8 { densityDelta = min(3, densityDelta + 1) }
         })
     }
 
@@ -168,35 +165,85 @@ struct MemoriesTab: View {
     }
 
     private var photoGrid: some View {
-        ScrollView(.vertical) {
-            Text(group.audience)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
-            LazyVStack(alignment: .leading, spacing: 12) {
-                ForEach(photoSections) { section in
-                    if !section.title.isEmpty {
-                        Text(section.title)
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12)
-                            .padding(.top, 8)
-                    }
-                    LazyVGrid(columns: gridColumns, spacing: 2) {
-                        ForEach(section.items) { photoCell($0) }
-                    }
+        GeometryReader { geo in
+            let count = columnCount(for: geo.size.width)
+            ScrollView(.vertical) {
+                Text(group.audience)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                    .padding(.bottom, 4)
+                if sectionGrain == .flat {
+                    continuousGrid(count: count)
+                } else {
+                    sectionedGrid(count: count)
                 }
             }
-            .padding(.bottom, 28)
+            .scrollPosition(id: $topPhotoID, anchor: .top)
+            .overlay(alignment: .topTrailing) {
+                if sectionGrain == .flat, let label = floatingDate {
+                    Text(label)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(.top, 6)
+                        .padding(.trailing, 10)
+                        .accessibilityIdentifier("memories.date")
+                }
+            }
         }
         .accessibilityIdentifier("memories.grid")
     }
 
-    private var gridColumns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 1), count: columns)
+    private func columnCount(for width: CGFloat) -> Int {
+        let tile: CGFloat = wide ? 140 : 112
+        let spacing: CGFloat = 2
+        let fitted = max(2, Int((width + spacing) / (tile + spacing)))
+        return min(8, max(2, fitted + densityDelta))
+    }
+
+    private func continuousGrid(count: Int) -> some View {
+        LazyVGrid(columns: gridColumns(count), spacing: 2) {
+            ForEach(library.memories) { item in
+                photoCell(item).id(item.id)
+            }
+        }
+        .scrollTargetLayout()
+        .padding(.bottom, 28)
+    }
+
+    private func sectionedGrid(count: Int) -> some View {
+        LazyVStack(alignment: .leading, spacing: 12) {
+            ForEach(photoSections) { section in
+                if !section.title.isEmpty {
+                    Text(section.title)
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 8)
+                }
+                LazyVGrid(columns: gridColumns(count), spacing: 2) {
+                    ForEach(section.items) { photoCell($0) }
+                }
+            }
+        }
+        .padding(.bottom, 28)
+    }
+
+    private var floatingDate: String? {
+        let id = topPhotoID ?? library.memories.first?.id
+        guard let item = library.memories.first(where: { $0.id == id }) else { return nil }
+        let parts = CivilCalendar.parts(micros: item.sortKey)
+        let names = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        let month = parts.month >= 1 && parts.month < names.count ? names[parts.month] : ""
+        return "\(month) \(parts.year)"
+    }
+
+    private func gridColumns(_ count: Int) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 2), count: count)
     }
 
     private var photoSections: [PhotoSection] {
@@ -298,8 +345,8 @@ struct MemoriesTab: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu("Grid", systemImage: "square.grid.3x3") {
-                Button("Larger") { columns = max(2, columns - 1) }
-                Button("Smaller") { columns = min(wide ? 8 : 6, columns + 1) }
+                Button("Larger") { densityDelta = max(-3, densityDelta - 1) }
+                Button("Smaller") { densityDelta = min(3, densityDelta + 1) }
             }
         }
         ToolbarItem(placement: .topBarTrailing) {

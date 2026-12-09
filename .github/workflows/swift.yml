@@ -15,3 +15,15 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/kinlofolio-ios" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Build and run UI tests
+        run: |
+          set -euo pipefail
+          NAME=$(xcrun simctl list devices available | sed -n 's/^[[:space:]]*\(iPhone [^()]*\) (.*/\1/p' | head -1 | sed 's/[[:space:]]*$//')
+          test -n "$NAME"
+          echo "UI tests on $NAME"
+          xcodebuild test \
+            -project apps/ios/Kinlofolio.xcodeproj -scheme Kinlofolio \
+            -destination "platform=iOS Simulator,name=$NAME" \
+            -derivedDataPath "$RUNNER_TEMP/kinlofolio-uitest" \
+            -only-testing:KinlofolioUITests \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ONLY_ACTIVE_ARCH=YES
