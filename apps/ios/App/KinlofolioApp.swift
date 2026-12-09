@@ -1,6 +1,5 @@
 import SwiftUI
 import PhotosUI
-import KinlofolioCatalog
 
 @main
 struct KinlofolioApp: App {
@@ -80,11 +79,7 @@ private struct PrototypeHome: View {
             .tabItem { Label("Entities", systemImage: "person.2.crop.square.stack.fill") }
             .tag(Tab.entities)
 
-            EventTimelineTab(store: entityStore, openSettings: openSettings) {
-                LibraryTimelineView(library: libraries.library(for: group))
-                    .id(group.id)
-                    .navigationTitle("Library activity")
-            }
+            EventTimelineTab(store: entityStore, openSettings: openSettings)
             .tabItem { Label("Timeline", systemImage: "calendar.badge.clock") }
             .tag(Tab.timeline)
 
@@ -152,51 +147,6 @@ struct AppSettingsToolbar: ToolbarContent {
             Button("Settings", systemImage: "gearshape", action: open)
                 .labelStyle(.iconOnly)
                 .accessibilityIdentifier("app.settings")
-        }
-    }
-}
-
-private struct LibraryTimelineView: View {
-    @ObservedObject var library: GroupLibrary
-    @State private var items: [ItemSummary] = []
-    @State private var error: String?
-
-    var body: some View {
-        List {
-            Section(library.group.name) {
-                if let error {
-                    Text(error).foregroundStyle(.secondary)
-                } else if items.isEmpty {
-                    ContentUnavailableView("No items", systemImage: "calendar")
-                }
-                ForEach(items) { item in
-                    NavigationLink {
-                        if item.kind == .photo {
-                            PhotoBrowser(library: library, itemID: item.id, audience: library.group.audience, showsClose: false) {}
-                        } else {
-                            DocumentDetailView(library: library, itemID: item.id, audience: library.group.audience)
-                        }
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title ?? item.caption ?? item.filename ?? (item.kind == .photo ? "Photo" : "Document"))
-                                Text(item.dateText).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: item.kind == .photo ? "photo" : "doc")
-                        }
-                    }
-                }
-            }
-        }
-        .task(id: library.revision) {
-            do {
-                items = try library.timelineItems()
-                error = nil
-            } catch {
-                items = []
-                self.error = error.localizedDescription
-            }
         }
     }
 }

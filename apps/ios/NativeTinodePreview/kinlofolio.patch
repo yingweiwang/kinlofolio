@@ -1,6 +1,6 @@
 --- a/Tinodios/KinlofolioHost.swift
 +++ b/Tinodios/KinlofolioHost.swift
-@@ -4,7 +3,0 @@
+@@ -3,7 +2,0 @@
 -
 -@main
 -struct KinlofolioApp: App {
@@ -8,10 +8,10 @@
 -        WindowGroup { PrototypeHome() }
 -    }
 -}
-@@ -42 +35 @@
+@@ -41 +34 @@
 -private struct PrototypeHome: View {
 +struct PrototypeHome: View {
-@@ -71,4 +64,21 @@
+@@ -70,4 +63,21 @@
 -            NavigationStack {
 -                PairedChatsView(serverAllowed: mode != 2, active: selectedTab == .chats)
 -                    .navigationTitle("Chats")

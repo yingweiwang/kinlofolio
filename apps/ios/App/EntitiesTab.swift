@@ -368,10 +368,9 @@ struct EntitiesTab: View {
     }
 }
 
-struct EventTimelineTab<LibraryActivity: View>: View {
+struct EventTimelineTab: View {
     @ObservedObject var store: EntityStore
     let openSettings: () -> Void
-    @ViewBuilder let libraryActivity: () -> LibraryActivity
     @State private var path: [UUID] = []
     @State private var editing: EventRecord?
 
@@ -399,9 +398,6 @@ struct EventTimelineTab<LibraryActivity: View>: View {
                             }
                         }
                     }
-                }
-                Section {
-                    NavigationLink("Library activity", destination: libraryActivity)
                 }
             }
             .navigationTitle("Timeline")
