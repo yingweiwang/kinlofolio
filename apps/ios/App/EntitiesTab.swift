@@ -94,6 +94,20 @@ private final class EntityStore: ObservableObject {
         try update { $0.memberships.insert(.init(personID: person, familyID: family)) }
     }
 
+    func deletePerson(_ id: UUID) throws {
+        try update { records in
+            records.people.removeAll { $0.id == id }
+            records.memberships = records.memberships.filter { $0.personID != id }
+        }
+    }
+
+    func deleteFamily(_ id: UUID) throws {
+        try update { records in
+            records.families.removeAll { $0.id == id }
+            records.memberships = records.memberships.filter { $0.familyID != id }
+        }
+    }
+
     private func update(_ edit: (inout EntityRecords) -> Void) throws {
         guard loadError == nil, let file else { throw CocoaError(.fileWriteUnknown) }
         var next = records
@@ -106,6 +120,10 @@ private final class EntityStore: ObservableObject {
 
 struct EntitiesTab: View {
     private enum Category: String, CaseIterable { case people = "People", families = "Families" }
+
+    private enum Detail: Hashable {
+        case person(UUID), family(UUID)
+    }
 
     private enum Editor: Identifiable {
         case person(PersonRecord), family(FamilyRecord), membership
@@ -123,9 +141,10 @@ struct EntitiesTab: View {
     @StateObject private var store = EntityStore()
     @State private var category: Category = .people
     @State private var editor: Editor?
+    @State private var path: [Detail] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 Picker("Entity type", selection: $category) {
                     ForEach(Category.allCases, id: \.self) { option in
@@ -160,20 +179,29 @@ struct EntitiesTab: View {
                 }
                 AppSettingsToolbar(open: openSettings)
             }
+            .navigationDestination(for: Detail.self, destination: detailPage)
             .sheet(item: $editor) { editor in
                 switch editor {
                 case .person(let record):
-                    PersonEditor(record: record, isNew: !store.records.people.contains { $0.id == record.id }) {
+                    let isNew = !store.records.people.contains { $0.id == record.id }
+                    PersonEditor(record: record, isNew: isNew, save: {
                         try store.save($0)
                         category = .people
-                    }
+                    }, delete: {
+                        try store.deletePerson(record.id)
+                        if path.last == .person(record.id) { path.removeLast() }
+                    })
                 case .family(let record):
                     let members = store.records.memberships.filter { $0.familyID == record.id }
+                    let isNew = !store.records.families.contains { $0.id == record.id }
                     FamilyEditor(record: record, members: Set(members.map(\.personID)), people: sortedPeople,
-                                 isNew: !store.records.families.contains { $0.id == record.id }) { family, people in
+                                 isNew: isNew, save: { family, people in
                         try store.save(family, people: people)
                         category = .families
-                    }
+                    }, delete: {
+                        try store.deleteFamily(record.id)
+                        if path.last == .family(record.id) { path.removeLast() }
+                    })
                 case .membership:
                     MembershipEditor(people: sortedPeople, families: sortedFamilies, existing: store.records.memberships) {
                         try store.add(person: $0, to: $1)
@@ -198,10 +226,9 @@ struct EntitiesTab: View {
 
     private var peopleList: some View {
         List(sortedPeople) { person in
-            Button { editor = .person(person) } label: {
+            NavigationLink(value: Detail.person(person.id)) {
                 entityRow(person.name, icon: "person.crop.circle", date: person.birth)
             }
-            .buttonStyle(.plain)
         }
         .overlay {
             if sortedPeople.isEmpty { ContentUnavailableView("No people", systemImage: "person.crop.circle") }
@@ -210,24 +237,70 @@ struct EntitiesTab: View {
 
     private var familiesList: some View {
         List(sortedFamilies) { family in
-            Button { editor = .family(family) } label: {
+            NavigationLink(value: Detail.family(family.id)) {
                 entityRow(family.name, icon: "person.2", date: family.creation)
             }
-            .buttonStyle(.plain)
         }
         .overlay {
             if sortedFamilies.isEmpty { ContentUnavailableView("No families", systemImage: "person.2") }
         }
     }
 
+    @ViewBuilder
+    private func detailPage(_ detail: Detail) -> some View {
+        switch detail {
+        case .person(let id):
+            if let person = store.records.people.first(where: { $0.id == id }) {
+                let familyIDs = Set(store.records.memberships.filter { $0.personID == id }.map(\.familyID))
+                EntityInformation(title: person.name, edit: { editor = .person(person) }) {
+                    EntityInformationField(title: "Name in another language", value: person.otherName)
+                    EntityInformationField(title: "Alias", value: person.alias)
+                    EntityInformationField(title: "Gender", value: person.gender)
+                    EntityInformationDate(title: "Date of Birth", date: person.birth)
+                    EntityInformationDate(title: "Date of Death", date: person.death)
+                    if !person.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Section("Bio") { Text(person.bio) }
+                    }
+                    if !familyIDs.isEmpty {
+                        Section("Families") {
+                            ForEach(sortedFamilies.filter { familyIDs.contains($0.id) }) { family in
+                                Text(family.name)
+                            }
+                        }
+                    }
+                }
+            }
+        case .family(let id):
+            if let family = store.records.families.first(where: { $0.id == id }) {
+                let personIDs = Set(store.records.memberships.filter { $0.familyID == id }.map(\.personID))
+                EntityInformation(title: family.name, edit: { editor = .family(family) }) {
+                    EntityInformationField(title: "Family name in another language", value: family.otherName)
+                    EntityInformationField(title: "Alias", value: family.alias)
+                    EntityInformationDate(title: "Date Created", date: family.creation)
+                    EntityInformationDate(title: "Date Vanished", date: family.disappearance)
+                    if !family.history.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Section("History") { Text(family.history) }
+                    }
+                    if !personIDs.isEmpty {
+                        Section("Members") {
+                            ForEach(sortedPeople.filter { personIDs.contains($0.id) }) { person in
+                                Text(person.name)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func entityRow(_ name: String, icon: String, date: EntityDate) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Image(systemName: icon).foregroundStyle(Color.accentColor).accessibilityHidden(true)
-            Text(name)
-            Spacer()
+            Text(name).font(.subheadline).lineLimit(1).layoutPriority(1)
+            Spacer(minLength: 2)
             if let value = date.value {
                 Text((date.accurate ? "" : "≈ ") + entityDateFormat.format(value))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
             }
         }
         .contentShape(Rectangle())
@@ -249,6 +322,42 @@ private let entityCalendar: Calendar = {
 }()
 private let entityDateFormat = Date.FormatStyle(date: .abbreviated, time: .omitted,
                                                 calendar: entityCalendar, timeZone: entityTimeZone)
+
+private struct EntityInformation<Content: View>: View {
+    let title: String
+    let edit: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        List { content() }
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Edit", action: edit) }
+            }
+    }
+}
+
+private struct EntityInformationField: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            LabeledContent(title, value: value)
+        }
+    }
+}
+
+private struct EntityInformationDate: View {
+    let title: String
+    let date: EntityDate
+
+    var body: some View {
+        if let value = date.value {
+            LabeledContent(date.accurate ? title : title + " (estimated)", value: entityDateFormat.format(value))
+        }
+    }
+}
 
 private struct EntityDateFields: View {
     let title: String
@@ -278,6 +387,7 @@ private struct PersonEditor: View {
     @State var record: PersonRecord
     let isNew: Bool
     let save: (PersonRecord) throws -> Void
+    let delete: () throws -> Void
 
     private var gender: Binding<PersonRecord.Gender?> {
         Binding {
@@ -290,7 +400,8 @@ private struct PersonEditor: View {
 
     var body: some View {
         EntityEditor(title: isNew ? "Add person" : "Edit person",
-                     canSave: !record.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                     canSave: !record.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                     deletion: isNew ? nil : .init(title: "Delete person", action: delete)) {
             record.name = record.name.trimmingCharacters(in: .whitespacesAndNewlines)
             try save(record)
         } content: {
@@ -327,10 +438,12 @@ private struct FamilyEditor: View {
     let people: [PersonRecord]
     let isNew: Bool
     let save: (FamilyRecord, Set<UUID>) throws -> Void
+    let delete: () throws -> Void
 
     var body: some View {
         EntityEditor(title: isNew ? "Add family" : "Edit family",
-                     canSave: !record.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                     canSave: !record.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                     deletion: isNew ? nil : .init(title: "Delete family", action: delete)) {
             record.name = record.name.trimmingCharacters(in: .whitespacesAndNewlines)
             try save(record, members)
         } content: {
@@ -408,19 +521,46 @@ private struct EntityIdentifier: View {
     }
 }
 
+private struct EntityDeletion {
+    let title: String
+    let action: () throws -> Void
+}
+
 private struct EntityEditor<Content: View>: View {
     let title: String
     let canSave: Bool
+    var deletion: EntityDeletion? = nil
     let save: () throws -> Void
     @ViewBuilder let content: () -> Content
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmingDeletion = false
     @State private var error: String?
 
     var body: some View {
         NavigationStack {
             Form {
                 content()
+                if let deletion {
+                    Section {
+                        Button(deletion.title, role: .destructive) { confirmingDeletion = true }
+                    }
+                }
                 if let error { Text(error).foregroundStyle(.red) }
+            }
+            .alert(deletion.map { $0.title + "?" } ?? "Delete record?", isPresented: $confirmingDeletion) {
+                if let deletion {
+                    Button(deletion.title, role: .destructive) {
+                        do {
+                            try deletion.action()
+                            dismiss()
+                        } catch {
+                            self.error = error.localizedDescription
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes the record and its family memberships from this device.")
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

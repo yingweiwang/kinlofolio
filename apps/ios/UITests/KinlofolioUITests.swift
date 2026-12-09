@@ -62,14 +62,38 @@ final class KinlofolioUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts[person].waitForExistence(timeout: 15))
         app.staticTexts[person].tap()
+        XCTAssertTrue(app.navigationBars[person].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Status"].exists)
+        XCTAssertFalse(app.staticTexts["Date of Death"].exists)
+        XCTAssertFalse(app.staticTexts["ID"].exists)
+        app.buttons["Edit"].tap()
         XCTAssertTrue(app.buttons["Male"].isSelected)
         XCTAssertEqual(app.switches["Date of birth accurate"].value as? String, "1")
         app.navigationBars.buttons["Cancel"].tap()
+        app.navigationBars.buttons["Entities"].tap()
         app.buttons["Families"].tap()
         app.staticTexts[family].tap()
-        let member = app.switches[person]
-        for _ in 0..<4 where !member.isHittable { app.swipeUp() }
-        XCTAssertEqual(member.value as? String, "1")
+        XCTAssertTrue(app.navigationBars[family].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts[person].exists)
+        XCTAssertFalse(app.staticTexts["Date Vanished"].exists)
+        app.buttons["Edit"].tap()
+        let deleteFamily = app.buttons["Delete family"]
+        for _ in 0..<10 where !deleteFamily.isHittable { app.swipeUp() }
+        deleteFamily.tap()
+        app.alerts.buttons["Cancel"].tap()
+        deleteFamily.tap()
+        app.alerts.buttons["Delete family"].tap()
+        XCTAssertTrue(app.buttons["Families"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts[family].exists)
+        app.buttons["People"].tap()
+        app.staticTexts[person].tap()
+        app.buttons["Edit"].tap()
+        let deletePerson = app.buttons["Delete person"]
+        for _ in 0..<8 where !deletePerson.isHittable { app.swipeUp() }
+        deletePerson.tap()
+        app.alerts.buttons["Delete person"].tap()
+        XCTAssertTrue(app.buttons["People"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts[person].exists)
     }
 
     func testMemoriesGrid() {

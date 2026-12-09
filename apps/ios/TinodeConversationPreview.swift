@@ -106,9 +106,11 @@ struct TinodeConversationPreview: View {
         let bubble = TinodeBubbleShape(incoming: !message.outgoing, style: style)
         let sender = senderName(message)
         return VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 3) {
-            Text(sender)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
+            if !message.outgoing {
+                Text(sender)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
             if let photo = message.photo, let image = UIImage(data: photo) {
                 Button {
                     openedPhoto = Photo(id: message.displayID, image: image)
