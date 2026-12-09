@@ -119,9 +119,6 @@ struct PhotoDetailView: View {
                 if let origin = detail.effectiveDate?.origin {
                     LabeledContent("Date from", value: origin.rawValue)
                 }
-                Text("Scroll for the caption, tags, and date editor.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
                 if detail.summary.needsDateReview {
                     Text("This date needs a closer look.").font(.footnote).foregroundStyle(.secondary)
                 }

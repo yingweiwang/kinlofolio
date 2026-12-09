@@ -182,6 +182,7 @@ struct MemoriesTab: View {
                 }
             }
             .scrollPosition(id: $topPhotoID, anchor: .top)
+            .contentMargins(.bottom, wide ? 12 : 96, for: .scrollContent)
             .overlay(alignment: .topTrailing) {
                 if sectionGrain == .flat, let label = floatingDate {
                     Text(label)
@@ -212,7 +213,7 @@ struct MemoriesTab: View {
             }
         }
         .scrollTargetLayout()
-        .padding(.bottom, 28)
+        .padding(.bottom, 8)
     }
 
     private func sectionedGrid(count: Int) -> some View {
@@ -230,7 +231,7 @@ struct MemoriesTab: View {
                 }
             }
         }
-        .padding(.bottom, 28)
+        .padding(.bottom, 8)
     }
 
     private var floatingDate: String? {
