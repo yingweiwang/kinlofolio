@@ -3,6 +3,7 @@ import PhotosUI
 import UniformTypeIdentifiers
 import VisionKit
 import PDFKit
+import KinlofolioCatalog
 import KinlofolioLibrary
 
 enum ImportBuilder {

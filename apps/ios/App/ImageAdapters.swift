@@ -98,6 +98,7 @@ enum VisionText {
     }
 }
 
+@MainActor
 enum ThumbnailCache {
     static let images = NSCache<NSString, UIImage>()
 

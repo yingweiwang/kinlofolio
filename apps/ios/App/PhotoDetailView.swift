@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import KinlofolioCatalog
 import KinlofolioLibrary
 
 struct PhotoDetailView: View {
