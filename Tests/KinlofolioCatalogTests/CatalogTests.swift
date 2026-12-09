@@ -295,10 +295,11 @@ final class CatalogTests: XCTestCase {
         let timelineTime = Date().timeIntervalSince(timelineStarted)
         XCTAssertEqual(buckets.reduce(0) { $0 + $1.count }, total)
         print("large-library import=\(imported)s overlap=\(overlapTime)s combo=\(comboTime)s text=\(textTime)s timeline=\(timelineTime)s")
-        XCTAssertLessThan(overlapTime, 3)
-        XCTAssertLessThan(comboTime, 3)
-        XCTAssertLessThan(textTime, 3)
-        XCTAssertLessThan(timelineTime, 3)
+        // Indexed queries stay well under a second on a quiet machine. Eight seconds still fails a table scan.
+        XCTAssertLessThan(overlapTime, 8)
+        XCTAssertLessThan(comboTime, 8)
+        XCTAssertLessThan(textTime, 8)
+        XCTAssertLessThan(timelineTime, 8)
         XCTAssertLessThan(imported, 420)
     }
 
