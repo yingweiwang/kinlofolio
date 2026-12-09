@@ -125,7 +125,7 @@
 			);
 			mainGroup = A10000000000000000000002;
 			packageReferences = (
-				P10000000000000000000001 /* XCLocalSwiftPackageReference ".." */,
+				P10000000000000000000001 /* XCLocalSwiftPackageReference "../.." */,
 			);
 			productRefGroup = A10000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -259,26 +259,26 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		P10000000000000000000001 /* XCLocalSwiftPackageReference ".." */ = {
+		P10000000000000000000001 /* XCLocalSwiftPackageReference "../.." */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = "..";
+			relativePath = "../..";
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		D10000000000000000000001 /* KinlofolioCore */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = P10000000000000000000001 /* XCLocalSwiftPackageReference ".." */;
+			package = P10000000000000000000001 /* XCLocalSwiftPackageReference "../.." */;
 			productName = KinlofolioCore;
 		};
 		D10000000000000000000002 /* KinlofolioLibrary */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = P10000000000000000000001 /* XCLocalSwiftPackageReference ".." */;
+			package = P10000000000000000000001 /* XCLocalSwiftPackageReference "../.." */;
 			productName = KinlofolioLibrary;
 		};
 		D10000000000000000000003 /* KinlofolioCatalog */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = P10000000000000000000001 /* XCLocalSwiftPackageReference ".." */;
+			package = P10000000000000000000001 /* XCLocalSwiftPackageReference "../.." */;
 			productName = KinlofolioCatalog;
 		};
 /* End XCSwiftPackageProductDependency section */
