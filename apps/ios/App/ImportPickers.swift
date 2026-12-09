@@ -70,11 +70,11 @@ struct DocumentScanner: UIViewControllerRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    final class Coordinator: NSObject, @unchecked Sendable, VNDocumentCameraViewControllerDelegate {
-        let onCancel: @MainActor () -> Void
-        let onScan: @MainActor ([UIImage]) -> Void
+    @MainActor
+    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+        let onCancel: () -> Void
+        let onScan: ([UIImage]) -> Void
 
-        @MainActor
         init(_ parent: DocumentScanner) {
             self.onCancel = parent.onCancel
             self.onScan = parent.onScan
@@ -114,12 +114,12 @@ struct CameraCapture: UIViewControllerRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(onCancel: onCancel, onPhoto: onPhoto) }
 
-    final class Coordinator: NSObject, @unchecked Sendable, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let onCancel: @MainActor () -> Void
-        let onPhoto: @MainActor (Data) -> Void
+    @MainActor
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onCancel: () -> Void
+        let onPhoto: (Data) -> Void
 
-        @MainActor
-        init(onCancel: @escaping @MainActor () -> Void, onPhoto: @escaping @MainActor (Data) -> Void) {
+        init(onCancel: @escaping () -> Void, onPhoto: @escaping (Data) -> Void) {
             self.onCancel = onCancel
             self.onPhoto = onPhoto
         }
