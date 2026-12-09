@@ -346,19 +346,16 @@ struct MemoriesTab: View {
             .disabled(importing)
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Menu("Grid", systemImage: "square.grid.3x3") {
-                Button("Larger") { densityDelta = max(-3, densityDelta - 1) }
-                Button("Smaller") { densityDelta = min(3, densityDelta + 1) }
-            }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button { showFilters = true } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
-                .accessibilityLabel("Sort and filter")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button(multiSelect ? "Done" : "Select") {
-                multiSelect.toggle()
-                if !multiSelect { picked.removeAll() }
+            Menu("Library options", systemImage: "ellipsis.circle") {
+                Menu("Grid", systemImage: "square.grid.3x3") {
+                    Button("Larger") { densityDelta = max(-3, densityDelta - 1) }
+                    Button("Smaller") { densityDelta = min(3, densityDelta + 1) }
+                }
+                Button("Sort and filter", systemImage: "line.3.horizontal.decrease.circle") { showFilters = true }
+                Button(multiSelect ? "Done selecting" : "Select", systemImage: "checkmark.circle") {
+                    multiSelect.toggle()
+                    if !multiSelect { picked.removeAll() }
+                }
             }
         }
         AppSettingsToolbar(open: openSettings)
