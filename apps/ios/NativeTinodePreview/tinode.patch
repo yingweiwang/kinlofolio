@@ -114,3 +114,58 @@
 +        if Bundle.main.bundleIdentifier == "ca.kinlofolio.native-chats-preview" {
 +            return ("kinlofolio.com", true)
 +        }
+--- a/Tinodios/LoginViewController.swift
++++ b/Tinodios/LoginViewController.swift
+@@ -138,0 +139,9 @@
++        }
++    }
++
++    // The login controller must stay attached until UIKit dismisses its alert.
++    func finishLogin(_ route: @escaping () -> Void) {
++        if presentedViewController is UIAlertController {
++            dismiss(animated: false, completion: route)
++        } else {
++            route()
+@@ -162,4 +171,10 @@
+-                        if let ctrl = pkt?.ctrl, ctrl.code >= 300, ctrl.text.contains("validate credentials") {
+-                            DispatchQueue.main.async {
+-                                UiUtils.routeToCredentialsVC(in: self?.navigationController,
+-                                                             verifying: ctrl.getStringArray(for: "cred")?.first)
++                        DispatchQueue.main.async {
++                            guard let loginVC = self else { return }
++                            loginVC.finishLogin {
++                                if let ctrl = pkt?.ctrl, ctrl.code >= 300,
++                                   ctrl.text.contains("validate credentials") {
++                                    UiUtils.routeToCredentialsVC(in: loginVC.navigationController,
++                                                                 verifying: ctrl.getStringArray(for: "cred")?.first)
++                                } else {
++                                    UiUtils.routeToChatListVC()
++                                }
+@@ -167,3 +182 @@
+-                            return nil
+-                        }
+-                        UiUtils.routeToChatListVC()
++                        }
+@@ -171 +184 @@
+-                    }, onFailure: { err in
++                    }, onFailure: { [weak self] err in
+@@ -181 +194 @@
+-                            UiUtils.showToast(message: toastMsg)
++                            self?.finishLogin { UiUtils.showToast(message: toastMsg) }
+@@ -185,6 +198 @@
+-                    }).thenFinally { [weak self] in
+-                        guard let loginVC = self else { return }
+-                        DispatchQueue.main.async {
+-                            UiUtils.toggleProgressOverlay(in: loginVC, visible: false)
+-                        }
+-                    }
++                    })
+--- a/TinodeSDK/Tinode.swift
++++ b/TinodeSDK/Tinode.swift
+@@ -1112 +1112 @@
+-            future.thenCatch({ err in
++            future.thenCatch({ [weak self] err in
+@@ -1114 +1114,2 @@
+-                return PromisedReply<ServerMessage>(error: err)
++                try self?.rejectAllPromises(err: err)
++                return nil
