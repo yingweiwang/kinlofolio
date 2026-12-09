@@ -28,6 +28,7 @@ struct DocumentsTab: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
     @State private var columnVisibility = NavigationSplitViewVisibility.all
+    @State private var didAutoOpen = false
 
     private var wide: Bool { horizontalSize == .regular && verticalSize == .regular }
     private var group: PreviewGroup { SampleGroups.group(groupID) }
@@ -39,11 +40,15 @@ struct DocumentsTab: View {
                 NavigationSplitView(columnVisibility: $columnVisibility) {
                     filterList
                         .navigationTitle("Documents")
-                        .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 340)
-                } content: {
-                    documentList.navigationTitle(browseTitle)
+                        .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
                 } detail: {
-                    detail
+                    HStack(spacing: 0) {
+                        documentList
+                            .frame(minWidth: 280, idealWidth: 340, maxWidth: 400)
+                        Divider()
+                        detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .navigationTitle(browseTitle)
                 }
                 .navigationSplitViewStyle(.balanced)
             } else {
@@ -56,7 +61,10 @@ struct DocumentsTab: View {
                 }
             }
         }
-        .onAppear { reload() }
+        .onAppear {
+            reload()
+            openFirstIfAsked()
+        }
         .onChange(of: groupID) { _, _ in
             selected = nil
             reload()
@@ -133,6 +141,7 @@ struct DocumentsTab: View {
             }
         }
         .searchable(text: $search, prompt: "Search titles, tags, and scanned text")
+        .accessibilityIdentifier("documents.list")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Menu(group.name) {
@@ -312,19 +321,23 @@ struct DocumentsTab: View {
     }
 
     private func reload() { library.reloadDocuments(text: search, browse: browse ?? .all, filters: filters) }
+
+    private func openFirstIfAsked() {
+        guard !didAutoOpen, PreviewLaunch.openFirst else { return }
+        didAutoOpen = true
+        selected = library.documents.first?.id
+    }
 }
 
 struct DocumentDetailView: View {
     @ObservedObject var library: GroupLibrary
     let itemID: UUID
     let audience: String
-    @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var tagDraft = ""
     @State private var showVersionImporter = false
     @State private var exporting = false
 
     private var detail: ItemDetail? { library.detail(itemID) }
-    private var wide: Bool { horizontalSize == .regular }
 
     var body: some View {
         Group {
@@ -363,19 +376,25 @@ struct DocumentDetailView: View {
             .fileExporter(isPresented: $exporting, document: exportFile(detail), contentType: .data, defaultFilename: detail.summary.filename ?? "document") { _ in }
     }
 
-    @ViewBuilder
     private func documentLayout(_ detail: ItemDetail) -> some View {
-        if wide {
-            HStack(spacing: 0) {
-                preview(detail)
+        GeometryReader { geo in
+            if geo.size.width >= 760 {
+                HStack(spacing: 0) {
+                    ScrollView {
+                        preview(detail)
+                            .frame(maxWidth: .infinity)
+                            .padding(16)
+                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(16)
-                meta(detail)
-                    .frame(minWidth: 340, idealWidth: 400, maxWidth: 440)
+                    meta(detail, showsPreview: false)
+                        .frame(width: 360)
+                        .frame(maxHeight: .infinity)
+                }
+            } else {
+                meta(detail, showsPreview: true)
             }
-        } else {
-            meta(detail)
         }
+        .accessibilityIdentifier("document.detail")
     }
 
     @ViewBuilder
@@ -385,19 +404,21 @@ struct DocumentDetailView: View {
         } else if let path = detail.summary.screenPath ?? detail.summary.originalPath, let image = ThumbnailCache.image(root: library.directory, relative: path) {
             Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 480)
         } else if let path = detail.summary.originalPath, let data = library.bytes(path), let text = String(data: data, encoding: .utf8), detail.summary.mime.hasPrefix("text/") {
-            ScrollView { Text(text).frame(maxWidth: .infinity, alignment: .leading).padding() }
+            Text(text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
         } else {
             ContentUnavailableView("No preview", systemImage: "doc")
         }
     }
 
-    private func meta(_ detail: ItemDetail) -> some View {
+    private func meta(_ detail: ItemDetail, showsPreview: Bool) -> some View {
         Form {
-            if !wide {
+            if showsPreview {
                 Section {
                     preview(detail)
                         .frame(maxWidth: .infinity)
-                        .frame(maxHeight: 320)
+                        .frame(minHeight: 220)
                         .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
                 }
             }

@@ -16,12 +16,13 @@ struct DateEditor: View {
     init(initial: DateSpec?, onSave: @escaping (DateSpec?) -> Void) {
         self.onSave = onSave
         if let initial {
-            let parts = CivilCalendar.parts(micros: initial.startMicros)
+            let parts = initial.editingParts(in: .current)
             _year = State(initialValue: parts.year)
             _month = State(initialValue: parts.month)
             _label = State(initialValue: initial.label ?? "")
             _circa = State(initialValue: initial.certainty == .approximate)
             _season = State(initialValue: DateSpec.seasonContaining(month: parts.month) ?? .summer)
+            _mode = State(initialValue: Self.mode(for: initial))
             if let date = Self.date(parts) { _day = State(initialValue: date) }
         }
     }
@@ -86,6 +87,16 @@ struct DateEditor: View {
     }
 
     private var preview: String { built?.displayText ?? "Choose a valid date" }
+
+    private static func mode(for spec: DateSpec) -> Int {
+        switch spec.precision {
+        case .second, .minute, .hour, .day: return 0
+        case .month: return 1
+        case .season: return 2
+        case .year, .century, .unknown: return 3
+        case .decade: return 4
+        }
+    }
 
     private static func parts(_ date: Date) -> DateComponents {
         var calendar = Calendar(identifier: .gregorian)

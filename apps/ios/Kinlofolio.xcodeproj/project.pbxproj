@@ -17,6 +17,7 @@
 		B10000000000000000000009 /* ImageAdapters.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* ImageAdapters.swift */; };
 		B1000000000000000000000A /* ImportPickers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000A /* ImportPickers.swift */; };
 		B1000000000000000000000B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000B /* Assets.xcassets */; };
+		B10000000000000000000030 /* KinlofolioUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000030 /* KinlofolioUITests.swift */; };
 		B10000000000000000000010 /* KinlofolioCore in Frameworks */ = {isa = PBXBuildFile; productRef = D10000000000000000000001 /* KinlofolioCore */; };
 		B10000000000000000000011 /* KinlofolioLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = D10000000000000000000002 /* KinlofolioLibrary */; };
 		B10000000000000000000012 /* KinlofolioCatalog in Frameworks */ = {isa = PBXBuildFile; productRef = D10000000000000000000003 /* KinlofolioCatalog */; };
@@ -35,6 +36,8 @@
 		F1000000000000000000000A /* ImportPickers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportPickers.swift; sourceTree = "<group>"; };
 		F1000000000000000000000B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F10000000000000000000020 /* Kinlofolio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kinlofolio.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F10000000000000000000030 /* KinlofolioUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KinlofolioUITests.swift; sourceTree = "<group>"; };
+		F10000000000000000000031 /* KinlofolioUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KinlofolioUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -56,6 +59,7 @@
 			children = (
 				F1000000000000000000000B /* Assets.xcassets */,
 				G10000000000000000000001 /* App */,
+				G10000000000000000000002 /* UITests */,
 				A10000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -64,6 +68,7 @@
 			isa = PBXGroup;
 			children = (
 				F10000000000000000000020 /* Kinlofolio.app */,
+				F10000000000000000000031 /* KinlofolioUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -83,6 +88,14 @@
 				F1000000000000000000000A /* ImportPickers.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		G10000000000000000000002 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				F10000000000000000000030 /* KinlofolioUITests.swift */,
+			);
+			path = UITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -110,6 +123,22 @@
 			productReference = F10000000000000000000020 /* Kinlofolio.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A10000000000000000000030 /* KinlofolioUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000034;
+			buildPhases = (
+				A10000000000000000000031 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A10000000000000000000038 /* PBXTargetDependency */,
+			);
+			name = KinlofolioUITests;
+			productName = KinlofolioUITests;
+			productReference = F10000000000000000000031 /* KinlofolioUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -135,6 +164,7 @@
 			projectRoot = "";
 			targets = (
 				A10000000000000000000004 /* Kinlofolio */,
+				A10000000000000000000030 /* KinlofolioUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -149,6 +179,24 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXContainerItemProxy section */
+		A10000000000000000000039 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000004;
+			remoteInfo = Kinlofolio;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		A10000000000000000000038 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000004 /* Kinlofolio */;
+			targetProxy = A10000000000000000000039 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A10000000000000000000007 /* Sources */ = {
@@ -165,6 +213,14 @@
 				B10000000000000000000008 /* DocumentsTab.swift in Sources */,
 				B10000000000000000000009 /* ImageAdapters.swift in Sources */,
 				B1000000000000000000000A /* ImportPickers.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000031 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000000000000000000030 /* KinlofolioUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -243,6 +299,42 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000035 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 997W5VQ6LA;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ca.kinlofolio.prototype.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kinlofolio.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kinlofolio";
+				TEST_TARGET_NAME = Kinlofolio;
+			};
+			name = Debug;
+		};
+		A10000000000000000000036 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 997W5VQ6LA;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ca.kinlofolio.prototype.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kinlofolio.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kinlofolio";
+				TEST_TARGET_NAME = Kinlofolio;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -260,6 +352,15 @@
 			buildConfigurations = (
 				A10000000000000000000014 /* Debug */,
 				A10000000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000034 /* Build configuration list for PBXNativeTarget "KinlofolioUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000035 /* Debug */,
+				A10000000000000000000036 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -97,6 +97,17 @@ public struct DateSpec: Equatable, Hashable, Sendable, Codable {
                   end: isSingleBucket ? nil : CivilCalendar.parts(micros: max(startMicros, endMicros - 1)))
     }
 
+    /// Components an editor should show. Import and file instants use `timeZone`.
+    /// Floating dates use the stored wall-clock components, the same ones as `displayText`.
+    public func editingParts(in timeZone: TimeZone = .current) -> CivilCalendar.Parts {
+        switch origin {
+        case .importTime, .fileTimes:
+            return Self.zonedParts(unixMicros: startMicros, timeZone: timeZone)
+        default:
+            return CivilCalendar.parts(micros: startMicros)
+        }
+    }
+
     /// Import and file-system instants are real UTC moments and are shown in `timeZone`.
     /// Floating dates (user, EXIF, filename, seasons, decades) keep `displayText`.
     public func displayText(in timeZone: TimeZone) -> String {

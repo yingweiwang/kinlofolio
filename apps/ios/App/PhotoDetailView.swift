@@ -193,6 +193,7 @@ struct PhotoBrowser: View {
     var onClose: () -> Void
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var currentID: UUID
+    @State private var showInspector: Bool
 
     init(library: GroupLibrary, itemID: UUID, audience: String, showsClose: Bool, onClose: @escaping () -> Void) {
         self.library = library
@@ -201,28 +202,28 @@ struct PhotoBrowser: View {
         self.showsClose = showsClose
         self.onClose = onClose
         _currentID = State(initialValue: itemID)
+        _showInspector = State(initialValue: true)
     }
 
     private var wide: Bool { horizontalSize == .regular }
     private var items: [ItemSummary] { library.memories }
     private var current: ItemSummary? { items.first { $0.id == currentID } ?? items.first { $0.id == itemID } }
+    private var editorID: UUID { current?.id ?? itemID }
 
     var body: some View {
         NavigationStack {
-            Group {
-                if wide {
+            GeometryReader { geo in
+                if !showInspector {
+                    photoWell(geo.size)
+                } else if wide {
                     HStack(spacing: 0) {
-                        pager.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        PhotoDetailView(library: library, itemID: current?.id ?? itemID, audience: audience, editorsOnly: true)
-                            .id(current?.id ?? itemID)
-                            .frame(minWidth: 340, idealWidth: 400, maxWidth: 440)
+                        photoWell(CGSize(width: max(geo.size.width - 380, 1), height: geo.size.height))
+                        inspector.frame(width: 380)
                     }
                 } else {
                     VStack(spacing: 0) {
-                        pager.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        PhotoDetailView(library: library, itemID: current?.id ?? itemID, audience: audience, editorsOnly: true)
-                            .id(current?.id ?? itemID)
-                            .frame(maxHeight: 360)
+                        photoWell(CGSize(width: geo.size.width, height: max(geo.size.height * 0.4, 180)))
+                        inspector.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }
@@ -231,6 +232,12 @@ struct PhotoBrowser: View {
             .toolbar {
                 if showsClose {
                     ToolbarItem(placement: .cancellationAction) { Button("Close", action: onClose) }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showInspector.toggle() } label: {
+                        Image(systemName: showInspector ? "info.circle.fill" : "info.circle")
+                    }
+                    .accessibilityLabel(showInspector ? "Hide details" : "Show details")
                 }
                 if let current {
                     ToolbarItem(placement: .primaryAction) {
@@ -243,18 +250,30 @@ struct PhotoBrowser: View {
                     }
                 }
             }
+            .toolbar(.hidden, for: .tabBar)
         }
+        .accessibilityIdentifier("photo.viewer")
     }
 
-    private var pager: some View {
-        TabView(selection: $currentID) {
+    private var inspector: some View {
+        PhotoDetailView(library: library, itemID: editorID, audience: audience, editorsOnly: true)
+            .id(editorID)
+    }
+
+    private func photoWell(_ size: CGSize) -> some View {
+        let width = max(size.width, 1)
+        let height = max(size.height, 1)
+        return TabView(selection: $currentID) {
             ForEach(items) { item in
                 ZoomPhoto(library: library, item: item, audience: audience)
+                    .frame(width: width, height: height)
                     .tag(item.id)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
+        .frame(width: width, height: height)
         .background(Color.black)
+        .clipped()
     }
 }
 
@@ -267,24 +286,27 @@ private struct ZoomPhoto: View {
 
     var body: some View {
         let path = (showOriginal || zoom > 1.15) ? (item.originalPath ?? item.screenPath) : (item.screenPath ?? item.thumbnailPath ?? item.originalPath)
-        Group {
-            if let image = ThumbnailCache.image(root: library.directory, relative: path) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .scaleEffect(zoom)
-                    .gesture(MagnificationGesture().onChanged { value in
-                        zoom = min(max(value, 1), 4)
-                        if DerivativePolicy.standard.usesOriginal(for: .zoom, requestedMaxEdge: Int(zoom * 2800)) {
-                            showOriginal = true
-                        }
-                    })
-                    .accessibilityLabel("\(item.caption ?? item.title ?? "Photo"), \(item.dateText), \(audience)")
-            } else {
-                ContentUnavailableView("No preview", systemImage: "photo")
+        GeometryReader { geo in
+            Group {
+                if let image = ThumbnailCache.image(root: library.directory, relative: path) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .scaleEffect(zoom)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .gesture(MagnificationGesture().onChanged { value in
+                            zoom = min(max(value, 1), 4)
+                            if DerivativePolicy.standard.usesOriginal(for: .zoom, requestedMaxEdge: Int(zoom * 2800)) {
+                                showOriginal = true
+                            }
+                        })
+                        .accessibilityLabel("\(item.caption ?? item.title ?? "Photo"), \(item.dateText), \(audience)")
+                } else {
+                    ContentUnavailableView("No preview", systemImage: "photo")
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

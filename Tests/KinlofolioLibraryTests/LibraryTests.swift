@@ -228,8 +228,17 @@ final class LibraryTests: XCTestCase {
         let halifax = TimeZone(secondsFromGMT: -4 * 3600)!
         XCTAssertEqual(imported.displayText(in: halifax), "31 Dec 1969, 20:00:00")
         XCTAssertEqual(imported.displayText(in: TimeZone(secondsFromGMT: 0)!), "1 Jan 1970, 00:00:00")
+        XCTAssertEqual(imported.editingParts(in: halifax).day, 31)
+        XCTAssertEqual(imported.editingParts(in: halifax).month, 12)
+        XCTAssertEqual(imported.editingParts(in: halifax).year, 1969)
+        XCTAssertEqual(imported.editingParts(in: halifax).hour, 20)
+        let reunion = try XCTUnwrap(DateSpec.second(year: 2026, month: 12, day: 9, hour: 1, minute: 53, second: 0, origin: .importTime))
+        XCTAssertEqual(reunion.editingParts(in: halifax).day, 8)
+        XCTAssertEqual(reunion.editingParts(in: halifax).hour, 21)
         let floating = try XCTUnwrap(DateSpec.day(year: 1985, month: 7, day: 4, origin: .exif))
         XCTAssertEqual(floating.displayText(in: halifax), floating.displayText)
+        XCTAssertEqual(floating.editingParts(in: halifax).day, 4)
+        XCTAssertEqual(floating.editingParts(in: halifax).month, 7)
     }
 
     private func advance(_ components: inout DateComponents) {

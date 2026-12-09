@@ -13,7 +13,6 @@ struct MemoriesTab: View {
     @State private var browse: MemoryBrowse? = .all
     @State private var search = ""
     @State private var filters = LibraryFilters()
-    @State private var selected: UUID?
     @State private var viewerID: UUID?
     @State private var multiSelect = false
     @State private var picked: Set<UUID> = []
@@ -30,11 +29,16 @@ struct MemoriesTab: View {
     @State private var importing = false
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var didSizeGrid = false
+    @State private var didAutoOpen = false
 
     private var wide: Bool { horizontalSize == .regular && verticalSize == .regular }
     private var group: PreviewGroup { SampleGroups.group(groupID) }
     private var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
-    private var sectionsByDay: Bool { filters.sort == .dateDescending || filters.sort == .dateAscending || browse == .timeline }
+    private var sectionGrain: SectionGrain {
+        if browse == .timeline { return .year }
+        if filters.sort == .dateDescending || filters.sort == .dateAscending { return .month }
+        return .flat
+    }
 
     var body: some View {
         Group {
@@ -42,11 +46,9 @@ struct MemoriesTab: View {
                 NavigationSplitView(columnVisibility: $columnVisibility) {
                     filterList
                         .navigationTitle("Memories")
-                        .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 340)
-                } content: {
-                    gallery.navigationTitle(browseTitle)
+                        .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
                 } detail: {
-                    detail
+                    gallery.navigationTitle(browseTitle)
                 }
                 .navigationSplitViewStyle(.balanced)
             } else {
@@ -54,11 +56,11 @@ struct MemoriesTab: View {
             }
         }
         .onAppear {
-            if !didSizeGrid { columns = wide ? 5 : 3; didSizeGrid = true }
+            if !didSizeGrid { columns = wide ? 6 : 3; didSizeGrid = true }
             reload()
+            openFirstIfAsked()
         }
         .onChange(of: groupID) { _, _ in
-            selected = nil
             viewerID = nil
             reload()
         }
@@ -162,7 +164,7 @@ struct MemoriesTab: View {
     }
 
     private var viewerPresented: Binding<Bool> {
-        Binding(get: { !wide && viewerID != nil }, set: { if !$0 { viewerID = nil } })
+        Binding(get: { viewerID != nil }, set: { if !$0 { viewerID = nil } })
     }
 
     private var photoGrid: some View {
@@ -174,52 +176,56 @@ struct MemoriesTab: View {
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
                 .padding(.bottom, 4)
-            LazyVStack(alignment: .leading, spacing: 16, pinnedViews: [.sectionHeaders]) {
-                ForEach(daySections) { section in
-                    Section {
-                        LazyVGrid(columns: gridColumns, spacing: 1) {
-                            ForEach(section.items) { photoCell($0) }
-                        }
-                    } header: {
-                        if sectionsByDay {
-                            Text(section.title)
-                                .font(.headline)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(.background)
-                        }
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(photoSections) { section in
+                    if !section.title.isEmpty {
+                        Text(section.title)
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.top, 8)
+                    }
+                    LazyVGrid(columns: gridColumns, spacing: 2) {
+                        ForEach(section.items) { photoCell($0) }
                     }
                 }
             }
+            .padding(.bottom, 28)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityIdentifier("memories.grid")
     }
 
     private var gridColumns: [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: 1), count: columns)
     }
 
-    private var daySections: [PhotoSection] {
+    private var photoSections: [PhotoSection] {
         let items = library.memories
-        guard sectionsByDay else { return [PhotoSection(id: "all", title: "", items: items)] }
+        guard sectionGrain != .flat else { return [PhotoSection(id: "all", title: "", items: items)] }
         var result: [PhotoSection] = []
         for item in items {
             let parts = CivilCalendar.parts(micros: item.sortKey)
-            let id = "\(parts.year)-\(parts.month)-\(parts.day)"
+            let (id, title) = sectionLabel(parts)
             if result.last?.id == id {
                 result[result.count - 1].items.append(item)
             } else {
-                result.append(PhotoSection(id: id, title: heading(parts), items: [item]))
+                result.append(PhotoSection(id: id, title: title, items: [item]))
             }
         }
         return result
     }
 
-    private func heading(_ parts: CivilCalendar.Parts) -> String {
+    private func sectionLabel(_ parts: CivilCalendar.Parts) -> (String, String) {
         let names = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-        let month = parts.month >= 1 && parts.month < names.count ? names[parts.month] : ""
-        return "\(parts.day) \(month) \(parts.year)"
+        switch sectionGrain {
+        case .year:
+            return ("\(parts.year)", String(parts.year))
+        case .month:
+            let month = parts.month >= 1 && parts.month < names.count ? names[parts.month] : ""
+            return ("\(parts.year)-\(parts.month)", "\(month) \(parts.year)")
+        case .flat:
+            return ("all", "")
+        }
     }
 
     private func photoCell(_ item: ItemSummary) -> some View {
@@ -256,20 +262,16 @@ struct MemoriesTab: View {
                 }
             }
             .clipped()
-            .overlay {
-                if selected == item.id && wide && !multiSelect { Rectangle().stroke(Color.accentColor, lineWidth: 3) }
-            }
             .contentShape(Rectangle())
             .onTapGesture {
                 if multiSelect {
                     if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) }
-                } else if wide {
-                    selected = item.id
                 } else {
                     viewerID = item.id
                 }
             }
             .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("memory.photo")
             .accessibilityLabel("\(item.title ?? item.caption ?? "Photo"), \(item.dateText), \(group.audience)")
     }
 
@@ -320,18 +322,6 @@ struct MemoriesTab: View {
                 } else {
                     Button("Delete", role: .destructive) { library.tombstone(Array(picked)); picked.removeAll() }
                 }
-            }
-        }
-    }
-
-    private var detail: some View {
-        Group {
-            if let selected {
-                PhotoBrowser(library: library, itemID: selected, audience: group.audience, showsClose: false) {
-                    self.selected = nil
-                }
-            } else {
-                ContentUnavailableView("Select a photo", systemImage: "photo", description: Text(group.audience))
             }
         }
     }
@@ -408,6 +398,12 @@ struct MemoriesTab: View {
 
     private func reload() { library.reloadMemories(text: search, browse: browse ?? .all, filters: filters) }
 
+    private func openFirstIfAsked() {
+        guard !didAutoOpen, PreviewLaunch.openFirst else { return }
+        didAutoOpen = true
+        viewerID = library.memories.first?.id
+    }
+
     private func importPhotos(_ items: [PhotosPickerItem]) {
         guard !items.isEmpty else { return }
         importing = true
@@ -447,6 +443,8 @@ struct MemoriesTab: View {
         }
     }
 }
+
+private enum SectionGrain { case month, year, flat }
 
 private struct PhotoSection: Identifiable {
     var id: String

@@ -8,9 +8,49 @@ struct KinlofolioApp: App {
     }
 }
 
+enum PreviewLaunch {
+    /// `-KFTab memories` or the environment variable `KFTab`.
+    static var tab: String? {
+        option("KFTab")?.lowercased()
+    }
+
+    /// `-KFOpenFirst` or `KFOpenFirst=1`.
+    static var openFirst: Bool { flag("KFOpenFirst") }
+
+    static func option(_ name: String) -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        let dashed = "-\(name)"
+        if let index = args.firstIndex(of: dashed), index + 1 < args.count, !args[index + 1].hasPrefix("-") {
+            return args[index + 1]
+        }
+        if let value = ProcessInfo.processInfo.environment[name], !value.isEmpty { return value }
+        return nil
+    }
+
+    static func flag(_ name: String) -> Bool {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-\(name)") { return true }
+        switch ProcessInfo.processInfo.environment[name]?.lowercased() {
+        case "1", "yes", "true": return true
+        default: return false
+        }
+    }
+
+    static var tabIndex: Int {
+        switch tab {
+        case "chats", "chat": return 1
+        case "memories", "photos", "memory": return 2
+        case "documents", "docs", "document": return 3
+        case "settings": return 4
+        default: return 0
+        }
+    }
+}
+
 private struct PrototypeHome: View {
     @StateObject private var libraries = LibraryHost()
     @State private var selectedGroup = "personal"
+    @State private var tab = PreviewLaunch.tabIndex
     @State private var mode = 0
     @State private var lan = true
     @State private var peerWiFi = true
@@ -19,7 +59,7 @@ private struct PrototypeHome: View {
     private var group: PreviewGroup { SampleGroups.group(selectedGroup) }
 
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             NavigationStack {
                 List {
                     Section {
@@ -42,17 +82,21 @@ private struct PrototypeHome: View {
                 .navigationTitle("Kinlofolio")
             }
             .tabItem { Label("Home", systemImage: "house") }
+            .tag(0)
 
             preview(title: "Chats", icon: "bubble.left.and.bubble.right",
                     description: "Private conversations will appear here.")
                 .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right") }
+                .tag(1)
 
             MemoriesTab(library: libraries.library(for: group), groupID: $selectedGroup)
                 .id("memories-\(selectedGroup)")
                 .tabItem { Label("Memories", systemImage: "photo.on.rectangle") }
+                .tag(2)
             DocumentsTab(library: libraries.library(for: group), groupID: $selectedGroup)
                 .id("documents-\(selectedGroup)")
                 .tabItem { Label("Documents", systemImage: "doc") }
+                .tag(3)
 
             NavigationStack {
                 Form {
@@ -76,6 +120,7 @@ private struct PrototypeHome: View {
                 .navigationTitle("Settings")
             }
             .tabItem { Label("Settings", systemImage: "gearshape") }
+            .tag(4)
         }
     }
 
