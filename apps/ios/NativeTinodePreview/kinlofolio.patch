@@ -1,0 +1,36 @@
+--- a/Tinodios/KinlofolioHost.swift
++++ b/Tinodios/KinlofolioHost.swift
+@@ -3,7 +2,0 @@
+-
+-@main
+-struct KinlofolioApp: App {
+-    var body: some Scene {
+-        WindowGroup { PrototypeHome() }
+-    }
+-}
+@@ -50 +43 @@
+-private struct PrototypeHome: View {
++struct PrototypeHome: View {
+@@ -54,0 +48 @@
++    @State private var showingEncryptedChats = false
+@@ -89,3 +83,17 @@
+-            NavigationStack {
+-                PairedChatsView(serverAllowed: mode != 2, active: selectedTab == .chats)
+-                .navigationTitle("Chats")
++            VStack(spacing: 0) {
++                Button("Encrypted Chats and Notes", systemImage: "lock.bubble") {
++                    showingEncryptedChats = true
++                }
++                .padding(10)
++                EmbeddedTinodeView()
++            }
++            .sheet(isPresented: $showingEncryptedChats) {
++                NavigationStack {
++                    PairedChatsView(serverAllowed: mode != 2, active: true)
++                        .navigationTitle("Encrypted Chats and Notes")
++                        .toolbar {
++                            ToolbarItem(placement: .cancellationAction) {
++                                Button("Done") { showingEncryptedChats = false }
++                            }
++                        }
++                }

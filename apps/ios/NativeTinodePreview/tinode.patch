@@ -1,0 +1,116 @@
+--- a/Tinodios/AppDelegate.swift
++++ b/Tinodios/AppDelegate.swift
+@@ -0,0 +1 @@
++import SwiftUI
+@@ -18,0 +20,6 @@
++
++    var tinodeRootViewController: UIViewController? {
++        get { EmbeddedTinodeView.root.viewControllers.first }
++        set { EmbeddedTinodeView.root.show(newValue) }
++    }
++
+@@ -109,0 +117 @@
++        window?.rootViewController = UIHostingController(rootView: PrototypeHome())
+@@ -246 +254 @@
+-        if let messageVC = UiUtils.topViewController(rootViewController: (UIApplication.shared.delegate as! AppDelegate).window?.rootViewController) as? MessageViewController, messageVC.topicName == topicName {
++        if let messageVC = UiUtils.topViewController(rootViewController: (UIApplication.shared.delegate as! AppDelegate).tinodeRootViewController) as? MessageViewController, messageVC.topicName == topicName {
+--- a/Tinodios/UiUtils.swift
++++ b/Tinodios/UiUtils.swift
+@@ -252,3 +252 @@
+-            if let window = (UIApplication.shared.delegate as! AppDelegate).window {
+-                window.rootViewController = destinationVC
+-            }
++            (UIApplication.shared.delegate as! AppDelegate).tinodeRootViewController = destinationVC
+@@ -277,3 +275 @@
+-            if let window = (UIApplication.shared.delegate as! AppDelegate).window {
+-                window.rootViewController = initialViewController
+-            }
++            (UIApplication.shared.delegate as! AppDelegate).tinodeRootViewController = initialViewController
+@@ -286 +282 @@
+-        guard let rootVC = (UIApplication.shared.delegate as! AppDelegate).window?.rootViewController as? UINavigationController else {
++        guard let rootVC = (UIApplication.shared.delegate as! AppDelegate).tinodeRootViewController as? UINavigationController else {
+@@ -293 +289 @@
+-        guard let rootVC = (UIApplication.shared.delegate as! AppDelegate).window?.rootViewController as? UINavigationController else {
++        guard let rootVC = (UIApplication.shared.delegate as! AppDelegate).tinodeRootViewController as? UINavigationController else {
+@@ -301 +297 @@
+-        guard let rootVC = (UIApplication.shared.delegate as! AppDelegate).window?.rootViewController as? UINavigationController else {
++        guard let rootVC = (UIApplication.shared.delegate as! AppDelegate).tinodeRootViewController as? UINavigationController else {
+@@ -310 +306,2 @@
+-            guard let keyWindow = (UIApplication.shared.delegate as! AppDelegate).window else {
++            let appDelegate = UIApplication.shared.delegate as! AppDelegate
++            guard appDelegate.window != nil else {
+@@ -326 +323 @@
+-                rootVC = keyWindow.rootViewController as! UINavigationController
++                rootVC = appDelegate.tinodeRootViewController as! UINavigationController
+@@ -345 +342 @@
+-                keyWindow.rootViewController = rootVC
++                appDelegate.tinodeRootViewController = rootVC
+@@ -395 +392 @@
+-            if let inputView = UiUtils.topViewController(rootViewController: (UIApplication.shared.delegate as! AppDelegate).window?.rootViewController)?.inputAccessoryView {
++            if let inputView = UiUtils.topViewController(rootViewController: (UIApplication.shared.delegate as! AppDelegate).tinodeRootViewController)?.inputAccessoryView {
+@@ -631 +628 @@
+-                rootViewController: (UIApplication.shared.delegate as! AppDelegate).window?.rootViewController)
++                rootViewController: (UIApplication.shared.delegate as! AppDelegate).tinodeRootViewController)
+--- a/Tinodios/Info.plist
++++ b/Tinodios/Info.plist
+@@ -12 +12 @@
+-	<string>Tinode Preview</string>
++	<string>Kinlofolio Chats Preview</string>
+@@ -34,0 +35,2 @@
++	<key>NSContactsUsageDescription</key>
++	<string>Tinode sends only emails and phone numbers to the Tinode server to help you connect with other users</string>
+@@ -37,2 +38,0 @@
+-	<key>NSContactsUsageDescription</key>
+-	<string>Tinode sends only emails and phone numbers to the Tinode server to help you connect with other users</string>
+@@ -43,9 +42,0 @@
+-	<key>UIBackgroundModes</key>
+-	<array>
+-		<string>fetch</string>
+-		<string>processing</string>
+-		<string>remote-notification</string>
+-		<string>voip</string>
+-	</array>
+-	<key>UILaunchStoryboardName</key>
+-	<string>LaunchScreen</string>
+@@ -70,0 +62,9 @@
++	<key>UIBackgroundModes</key>
++	<array>
++		<string>fetch</string>
++		<string>processing</string>
++		<string>remote-notification</string>
++		<string>voip</string>
++	</array>
++	<key>UILaunchStoryboardName</key>
++	<string>LaunchScreen</string>
+--- a/Tinodios/MessageInteractor.swift
++++ b/Tinodios/MessageInteractor.swift
+@@ -193 +193,11 @@
+-        guard let topic = self.topic, !topic.attached else {
++        guard let topic = self.topic else {
++            self.presenter?.applyTopicPermissions(withError: nil)
++            return true
++        }
++        if topic.attached {
++            let history = topic.metaGetBuilder()
++                .withData(since: nil, before: nil, limit: MessageInteractor.kMessagesPerPage)
++            topic.getMeta(query: history.build()).thenCatch { error in
++                Cache.log.error("Failed to refresh recent messages: %@", error.localizedDescription)
++                return nil
++            }
+@@ -207 +217 @@
+-            .withLaterData(limit: MessageInteractor.kMessagesPerPage)
++            .withData(since: nil, before: nil, limit: MessageInteractor.kMessagesPerPage)
+--- a/TinodiosDB/MessageDb.swift
++++ b/TinodiosDB/MessageDb.swift
+@@ -206 +206 @@
+-                        effTs = orig[self.effectiveTs]
++                        effTs = orig[self.replSeq] == nil ? orig[self.ts] : (orig[self.effectiveTs] ?? orig[self.ts])
+@@ -456 +456 @@
+-        sm.ts = r[self.effectiveTs] ?? r[self.ts]
++        sm.ts = r[self.replSeq] == nil ? r[self.ts] : (r[self.effectiveTs] ?? r[self.ts])
+--- a/TinodiosDB/SharedUtils.swift
++++ b/TinodiosDB/SharedUtils.swift
+@@ -287,0 +288,3 @@
++        if Bundle.main.bundleIdentifier == "ca.kinlofolio.native-chats-preview" {
++            return ("kinlofolio.com", true)
++        }

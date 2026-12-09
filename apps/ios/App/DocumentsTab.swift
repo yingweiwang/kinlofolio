@@ -222,7 +222,7 @@ struct DocumentsTab: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showDateSheet = false } } }
             }
         }
-        .overlay { if importing { ProgressView("Importing").padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
+        .overlay { if importing { SwiftUI.ProgressView("Importing").padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
     }
 
     private func documentRow(_ item: ItemSummary) -> some View {

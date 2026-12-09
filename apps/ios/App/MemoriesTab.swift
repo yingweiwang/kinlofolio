@@ -152,7 +152,7 @@ struct MemoriesTab: View {
                 }
             }
         }
-        .overlay { if importing { ProgressView("Importing").padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
+        .overlay { if importing { SwiftUI.ProgressView("Importing").padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
         .onChange(of: photoItems) { _, items in importPhotos(items) }
         .simultaneousGesture(MagnificationGesture().onEnded { value in
             if value > 1.2 { densityDelta = max(-3, densityDelta - 1) }

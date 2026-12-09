@@ -105,7 +105,7 @@ struct AddChatView: View {
                     }
                     .disabled(working)
                 }
-                if working { ProgressView() }
+                if working { SwiftUI.ProgressView() }
                 if let error { Text(error).foregroundStyle(.secondary) }
             }
             .navigationTitle("Add chat")
@@ -118,7 +118,7 @@ struct AddChatView: View {
         .interactiveDismissDisabled(working)
         .sheet(isPresented: $scanning) {
             NavigationStack {
-                QRScanner { value in
+                PairedChatQRScanner { value in
                     scanning = false
                     inspect(value)
                 } onError: { reason in
@@ -220,7 +220,7 @@ enum ChatQRImage {
     }
 }
 
-private struct QRScanner: UIViewControllerRepresentable {
+private struct PairedChatQRScanner: UIViewControllerRepresentable {
     let onCode: (String) -> Void
     let onError: (String) -> Void
 
@@ -353,7 +353,7 @@ private struct CreateChatGroupView: View {
                 }
             }
             if !serverAllowed { Text("Switch to Automatic or Server only to create a group.") }
-            if working { ProgressView() }
+            if working { SwiftUI.ProgressView() }
             if let error { Text(error).foregroundStyle(.secondary) }
         }
         .navigationTitle("Create a group")
@@ -459,7 +459,7 @@ struct AddChatMemberView: View {
                 }
                 .disabled(working || !serverAllowed)
             }
-            if working { ProgressView() }
+            if working { SwiftUI.ProgressView() }
             if let error { Text(error).font(.footnote).foregroundStyle(.secondary) }
         }
         .navigationTitle("Add peers")

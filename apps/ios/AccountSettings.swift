@@ -115,7 +115,7 @@ private struct AccountContactQRView: View {
                 } else if let error {
                     Text(error).foregroundStyle(.secondary)
                 } else {
-                    ProgressView()
+                    SwiftUI.ProgressView()
                 }
             }
             .navigationTitle("My QR code")

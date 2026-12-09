@@ -350,7 +350,7 @@ private struct ChatSettingsView: View {
                         if invitationSent {
                             Label("Sent to Invitations in Chats", systemImage: "checkmark.circle")
                         }
-                        if reopeningInvitation { ProgressView() }
+                        if reopeningInvitation { SwiftUI.ProgressView() }
                         if let invitationError {
                             Text(invitationError).font(.footnote).foregroundStyle(.secondary)
                         }
@@ -883,7 +883,7 @@ private struct ForwardMessageSheet: View {
                     Text("Switch to Automatic or Server only to forward to another chat.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if working { ProgressView() }
+                if working { SwiftUI.ProgressView() }
             }
             .navigationTitle("Forward message")
             .toolbar { Button("Cancel") { dismiss() }.disabled(working) }

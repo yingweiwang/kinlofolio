@@ -142,3 +142,17 @@ swift test
 ```
 
 BitChatNoiseExperiment is not linked into the app.
+
+## Native Tinode Chats preview
+
+The separate integrated preview uses Kinlofolio's tabs with Tinode's UIKit client inside Chats. Encrypted Chats and Notes opens the existing Kinlofolio chat screen inside the preview's own app container.
+
+Prepare a new workspace from the `tinode-ios` checkout at `ce741d04`. The preparation script needs Ruby with the `xcodeproj` gem and a local file containing the relay API key.
+
+```sh
+apps/ios/NativeTinodePreview/prepare.sh /path/to/tinode-ios /tmp/kinlofolio-native-preview /path/to/api-key.txt
+cd /tmp/kinlofolio-native-preview
+pod install
+```
+
+Open `Tinodios.xcworkspace` and build the Tinodios scheme. The generated workspace contains the test API key and should stay outside Git. For a simulator build, use iOS deployment target 17.0 and disable user script sandboxing for the CocoaPods build phases. The preview bundle is `ca.kinlofolio.native-chats-preview`.
