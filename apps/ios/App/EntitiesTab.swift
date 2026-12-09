@@ -29,6 +29,7 @@ private struct FamilyRecord: Codable, Identifiable {
     var status: Status = .exists
     var creation = EntityDate()
     var disappearance = EntityDate()
+    var headID: UUID?
     var history = ""
     var alias = ""
 }
@@ -38,15 +39,42 @@ private struct FamilyMembership: Codable, Hashable {
     let familyID: UUID
 }
 
+private struct EventRecord: Codable, Identifiable {
+    var id = UUID()
+    var date = EntityDate()
+    var description = ""
+    var alias = ""
+
+    var title: String { alias.isEmpty ? description : alias }
+}
+
+private struct EventFamily: Codable, Hashable {
+    let eventID: UUID
+    let familyID: UUID
+}
+
 private struct EntityRecords: Codable {
     var people: [PersonRecord] = []
     var families: [FamilyRecord] = []
     var memberships: Set<FamilyMembership> = []
+    var events: [EventRecord] = []
+    var eventFamilies: Set<EventFamily> = []
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        people = try values.decode([PersonRecord].self, forKey: .people)
+        families = try values.decode([FamilyRecord].self, forKey: .families)
+        memberships = try values.decode(Set<FamilyMembership>.self, forKey: .memberships)
+        events = try values.decodeIfPresent([EventRecord].self, forKey: .events) ?? []
+        eventFamilies = try values.decodeIfPresent(Set<EventFamily>.self, forKey: .eventFamilies) ?? []
+    }
 }
 
 @MainActor
-private final class EntityStore: ObservableObject {
-    @Published private(set) var records = EntityRecords()
+final class EntityStore: ObservableObject {
+    @Published fileprivate private(set) var records = EntityRecords()
     @Published private(set) var loadError: String?
     private var file: URL?
 
@@ -64,7 +92,7 @@ private final class EntityStore: ObservableObject {
         }
     }
 
-    func save(_ person: PersonRecord) throws {
+    fileprivate func save(_ person: PersonRecord) throws {
         try update { records in
             if let index = records.people.firstIndex(where: { $0.id == person.id }) {
                 records.people[index] = person
@@ -74,15 +102,21 @@ private final class EntityStore: ObservableObject {
         }
     }
 
-    func save(_ family: FamilyRecord, people: Set<UUID>) throws {
+    fileprivate func save(_ family: FamilyRecord, people: Set<UUID>) throws {
         try update { records in
+            var family = family
+            if let head = family.headID, !records.people.contains(where: { $0.id == head }) {
+                family.headID = nil
+            }
+            var memberIDs = people
+            if let head = family.headID { memberIDs.insert(head) }
             if let index = records.families.firstIndex(where: { $0.id == family.id }) {
                 records.families[index] = family
             } else {
                 records.families.append(family)
             }
             records.memberships = records.memberships.filter { $0.familyID != family.id }
-            for person in records.people where people.contains(person.id) {
+            for person in records.people where memberIDs.contains(person.id) {
                 records.memberships.insert(.init(personID: person.id, familyID: family.id))
             }
         }
@@ -94,9 +128,33 @@ private final class EntityStore: ObservableObject {
         try update { $0.memberships.insert(.init(personID: person, familyID: family)) }
     }
 
+    fileprivate func save(_ event: EventRecord, familyIDs: Set<UUID>) throws {
+        try update { records in
+            if let index = records.events.firstIndex(where: { $0.id == event.id }) {
+                records.events[index] = event
+            } else {
+                records.events.append(event)
+            }
+            records.eventFamilies = records.eventFamilies.filter { $0.eventID != event.id }
+            for family in records.families where familyIDs.contains(family.id) {
+                records.eventFamilies.insert(.init(eventID: event.id, familyID: family.id))
+            }
+        }
+    }
+
+    func deleteEvent(_ id: UUID) throws {
+        try update { records in
+            records.events.removeAll { $0.id == id }
+            records.eventFamilies = records.eventFamilies.filter { $0.eventID != id }
+        }
+    }
+
     func deletePerson(_ id: UUID) throws {
         try update { records in
             records.people.removeAll { $0.id == id }
+            for index in records.families.indices where records.families[index].headID == id {
+                records.families[index].headID = nil
+            }
             records.memberships = records.memberships.filter { $0.personID != id }
         }
     }
@@ -104,6 +162,7 @@ private final class EntityStore: ObservableObject {
     func deleteFamily(_ id: UUID) throws {
         try update { records in
             records.families.removeAll { $0.id == id }
+            records.eventFamilies = records.eventFamilies.filter { $0.familyID != id }
             records.memberships = records.memberships.filter { $0.familyID != id }
         }
     }
@@ -138,7 +197,7 @@ struct EntitiesTab: View {
     }
 
     let openSettings: () -> Void
-    @StateObject private var store = EntityStore()
+    @ObservedObject var store: EntityStore
     @State private var category: Category = .people
     @State private var editor: Editor?
     @State private var path: [Detail] = []
@@ -273,6 +332,8 @@ struct EntitiesTab: View {
         case .family(let id):
             if let family = store.records.families.first(where: { $0.id == id }) {
                 let personIDs = Set(store.records.memberships.filter { $0.familyID == id }.map(\.personID))
+                let members = sortedPeople.filter { personIDs.contains($0.id) && $0.id != family.headID }
+                    + sortedPeople.filter { $0.id == family.headID }
                 EntityInformation(title: family.name, edit: { editor = .family(family) }) {
                     EntityInformationField(title: "Family name in another language", value: family.otherName)
                     EntityInformationField(title: "Alias", value: family.alias)
@@ -281,9 +342,9 @@ struct EntitiesTab: View {
                     if !family.history.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("History") { Text(family.history) }
                     }
-                    if !personIDs.isEmpty {
+                    if !members.isEmpty {
                         Section("Members") {
-                            ForEach(sortedPeople.filter { personIDs.contains($0.id) }) { person in
+                            ForEach(members) { person in
                                 Text(person.name)
                             }
                         }
@@ -304,6 +365,126 @@ struct EntitiesTab: View {
             }
         }
         .contentShape(Rectangle())
+    }
+}
+
+struct EventTimelineTab<LibraryActivity: View>: View {
+    @ObservedObject var store: EntityStore
+    let openSettings: () -> Void
+    @ViewBuilder let libraryActivity: () -> LibraryActivity
+    @State private var path: [UUID] = []
+    @State private var editing: EventRecord?
+
+    private var events: [EventRecord] {
+        store.records.events.sorted {
+            entityOrder($0.date.value, $1.date.value, $0.title, $1.title, $0.id, $1.id)
+        }
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                if let error = store.loadError {
+                    Text(error).foregroundStyle(.secondary)
+                } else if events.isEmpty {
+                    ContentUnavailableView("No events", systemImage: "calendar")
+                }
+                ForEach(events) { event in
+                    NavigationLink(value: event.id) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(event.title).lineLimit(2)
+                            if let value = event.date.value {
+                                Text((event.date.accurate ? "" : "≈ ") + entityDateFormat.format(value))
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                Section {
+                    NavigationLink("Library activity", destination: libraryActivity)
+                }
+            }
+            .navigationTitle("Timeline")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Add event", systemImage: "plus") {
+                        editing = EventRecord(date: EntityDate(value: entityCalendar.startOfDay(for: Date())))
+                    }
+                    .labelStyle(.iconOnly)
+                    .disabled(store.loadError != nil)
+                }
+                AppSettingsToolbar(open: openSettings)
+            }
+            .navigationDestination(for: UUID.self) { id in
+                if let event = store.records.events.first(where: { $0.id == id }) {
+                    let familyIDs = linkedFamilies(event.id)
+                    EntityInformation(title: event.alias.isEmpty ? "Event" : event.alias,
+                                      edit: { editing = event }) {
+                        EntityInformationDate(title: "Date", date: event.date)
+                        Section("Event description") { Text(event.description) }
+                        if !familyIDs.isEmpty {
+                            Section("Families") {
+                                ForEach(store.records.families.filter { familyIDs.contains($0.id) }) { family in
+                                    Text(family.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .sheet(item: $editing) { event in
+                let isNew = !store.records.events.contains { $0.id == event.id }
+                EventEditor(record: event, familyIDs: linkedFamilies(event.id), families: store.records.families,
+                            isNew: isNew, save: store.save) {
+                    try store.deleteEvent(event.id)
+                    if path.last == event.id { path.removeLast() }
+                }
+            }
+        }
+    }
+
+    private func linkedFamilies(_ eventID: UUID) -> Set<UUID> {
+        Set(store.records.eventFamilies.lazy.filter { $0.eventID == eventID }.map(\.familyID))
+    }
+}
+
+private struct EventEditor: View {
+    @State var record: EventRecord
+    @State var familyIDs: Set<UUID>
+    let families: [FamilyRecord]
+    let isNew: Bool
+    let save: (EventRecord, Set<UUID>) throws -> Void
+    let delete: () throws -> Void
+
+    var body: some View {
+        EntityEditor(title: isNew ? "Add event" : "Edit event",
+                     canSave: !record.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                     deletion: isNew ? nil : .init(title: "Delete event", action: delete)) {
+            record.description = record.description.trimmingCharacters(in: .whitespacesAndNewlines)
+            record.alias = record.alias.trimmingCharacters(in: .whitespacesAndNewlines)
+            try save(record, familyIDs)
+        } content: {
+            Section("Event") {
+                TextField("Event description", text: $record.description, axis: .vertical)
+                    .lineLimit(3...8)
+                    .accessibilityIdentifier("event.description")
+                TextField("Alias", text: $record.alias)
+            }
+            EntityDateFields(title: "Date", date: $record.date)
+            Section("Families") {
+                if families.isEmpty { Text("No families yet").foregroundStyle(.secondary) }
+                ForEach(families) { family in
+                    Toggle(family.name, isOn: Binding(
+                        get: { familyIDs.contains(family.id) },
+                        set: { included in
+                            if included { familyIDs.insert(family.id) }
+                            else { familyIDs.remove(family.id) }
+                        }
+                    ))
+                }
+            }
+            EntityIdentifier(id: record.id)
+        }
     }
 }
 
@@ -454,6 +635,12 @@ private struct FamilyEditor: View {
                 Picker("Status", selection: $record.status) {
                     ForEach(FamilyRecord.Status.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
+                Picker("Family Head", selection: $record.headID) {
+                    Text("None").tag(nil as UUID?)
+                    ForEach(people) { person in
+                        Text(person.name).tag(Optional(person.id))
+                    }
+                }
             }
             EntityDateFields(title: "Date created", date: $record.creation)
             EntityDateFields(title: "Date vanished", date: $record.disappearance)
@@ -464,12 +651,13 @@ private struct FamilyEditor: View {
                 if people.isEmpty { Text("No people yet").foregroundStyle(.secondary) }
                 ForEach(people) { person in
                     Toggle(person.name, isOn: Binding(
-                        get: { members.contains(person.id) },
+                        get: { members.contains(person.id) || record.headID == person.id },
                         set: { included in
                             if included { members.insert(person.id) }
                             else { members.remove(person.id) }
                         }
                     ))
+                    .disabled(record.headID == person.id)
                 }
             }
             EntityIdentifier(id: record.id)
@@ -560,7 +748,7 @@ private struct EntityEditor<Content: View>: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This removes the record and its family memberships from this device.")
+                Text("This removes the record and its links from this device.")
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

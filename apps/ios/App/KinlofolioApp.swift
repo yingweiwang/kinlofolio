@@ -55,6 +55,7 @@ private struct PrototypeHome: View {
     }
 
     @StateObject private var libraries = LibraryHost()
+    @StateObject private var entityStore = EntityStore()
     @State private var selectedTab = Tab(launch: PreviewLaunch.tab)
     @State private var selectedGroup = "personal"
     @State private var showingSettings = PreviewLaunch.tab == "settings"
@@ -75,15 +76,14 @@ private struct PrototypeHome: View {
             .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right.fill") }
             .tag(Tab.chats)
 
-            EntitiesTab(openSettings: openSettings)
+            EntitiesTab(openSettings: openSettings, store: entityStore)
             .tabItem { Label("Entities", systemImage: "person.2.crop.square.stack.fill") }
             .tag(Tab.entities)
 
-            NavigationStack {
+            EventTimelineTab(store: entityStore, openSettings: openSettings) {
                 LibraryTimelineView(library: libraries.library(for: group))
                     .id(group.id)
-                    .navigationTitle("Timeline")
-                    .toolbar { AppSettingsToolbar(open: openSettings) }
+                    .navigationTitle("Library activity")
             }
             .tabItem { Label("Timeline", systemImage: "calendar.badge.clock") }
             .tag(Tab.timeline)

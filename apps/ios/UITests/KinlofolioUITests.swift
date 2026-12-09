@@ -96,6 +96,29 @@ final class KinlofolioUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts[person].exists)
     }
 
+    func testTimelineEventCanBeSavedAndDeleted() {
+        let app = launch(arguments: ["-KFTab", "timeline"])
+        app.buttons["Add event"].tap()
+        let input = app.descendants(matching: .any)["event.description"]
+        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        input.tap()
+        input.typeText("Test event description")
+        let alias = "Test event \(UUID().uuidString.prefix(6))"
+        app.textFields["Alias"].tap()
+        app.textFields["Alias"].typeText(alias)
+        app.navigationBars.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts[alias].waitForExistence(timeout: 10))
+        app.staticTexts[alias].tap()
+        XCTAssertTrue(app.staticTexts["Test event description"].waitForExistence(timeout: 10))
+        app.buttons["Edit"].tap()
+        let delete = app.buttons["Delete event"]
+        for _ in 0..<5 where !delete.isHittable { app.swipeUp() }
+        delete.tap()
+        app.alerts.buttons["Delete event"].tap()
+        XCTAssertTrue(app.navigationBars["Timeline"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts[alias].exists)
+    }
+
     func testMemoriesGrid() {
         let app = launch(arguments: ["-KFTab", "memories"])
         let grid = app.descendants(matching: .any)["memories.grid"].waitForExistence(timeout: 20)

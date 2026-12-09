@@ -11,7 +11,7 @@
 @@ -42 +35 @@
 -private struct PrototypeHome: View {
 +struct PrototypeHome: View {
-@@ -70,4 +63,21 @@
+@@ -71,4 +64,21 @@
 -            NavigationStack {
 -                PairedChatsView(serverAllowed: mode != 2, active: selectedTab == .chats)
 -                    .navigationTitle("Chats")
