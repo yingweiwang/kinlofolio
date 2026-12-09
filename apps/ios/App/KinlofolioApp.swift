@@ -8,30 +8,57 @@ struct KinlofolioApp: App {
     }
 }
 
-private struct PreviewGroup: Identifiable, Hashable {
-    let id: String
-    let name: String
-    let audience: String
+enum PreviewLaunch {
+    /// `-KFTab memories` or the environment variable `KFTab`.
+    static var tab: String? {
+        option("KFTab")?.lowercased()
+    }
+
+    /// `-KFOpenFirst` or `KFOpenFirst=1`.
+    static var openFirst: Bool { flag("KFOpenFirst") }
+
+    static func option(_ name: String) -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        let dashed = "-\(name)"
+        if let index = args.firstIndex(of: dashed), index + 1 < args.count, !args[index + 1].hasPrefix("-") {
+            return args[index + 1]
+        }
+        if let value = ProcessInfo.processInfo.environment[name], !value.isEmpty { return value }
+        return nil
+    }
+
+    static func flag(_ name: String) -> Bool {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-\(name)") { return true }
+        switch ProcessInfo.processInfo.environment[name]?.lowercased() {
+        case "1", "yes", "true": return true
+        default: return false
+        }
+    }
+
+    static var tabIndex: Int {
+        switch tab {
+        case "chats", "chat": return 1
+        case "memories", "photos", "memory": return 2
+        case "documents", "docs", "document": return 3
+        case "settings": return 4
+        default: return 0
+        }
+    }
 }
 
 private struct PrototypeHome: View {
-    private let groups = [
-        PreviewGroup(id: "personal", name: "Personal", audience: "Only you"),
-        PreviewGroup(id: "household", name: "Household", audience: "Sample household"),
-        PreviewGroup(id: "family", name: "Family", audience: "Sample family")
-    ]
-    private enum Tab { case home, chats, memories, documents, settings }
+    private enum Tab: Int { case home, chats, memories, documents, settings }
 
-    @State private var selectedTab: Tab = .home
+    @StateObject private var libraries = LibraryHost()
+    @State private var selectedTab = Tab(rawValue: PreviewLaunch.tabIndex) ?? .home
     @State private var selectedGroup = "personal"
     @AppStorage("transport.mode") private var mode = 0
     @AppStorage("transport.lan") private var lan = true
     @AppStorage("transport.peerWiFi") private var peerWiFi = true
     @AppStorage("transport.bluetooth") private var bluetooth = true
 
-    private var group: PreviewGroup {
-        groups.first { $0.id == selectedGroup } ?? groups[0]
-    }
+    private var group: PreviewGroup { SampleGroups.group(selectedGroup) }
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -44,7 +71,7 @@ private struct PrototypeHome: View {
                     }
                     Section("Group") {
                         Picker("Audience", selection: $selectedGroup) {
-                            ForEach(groups) { group in Text(group.name).tag(group.id) }
+                            ForEach(SampleGroups.all) { group in Text(group.name).tag(group.id) }
                         }
                         Label(group.audience, systemImage: "person.2")
                     }
@@ -65,12 +92,12 @@ private struct PrototypeHome: View {
             }
             .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right") }
             .tag(Tab.chats)
-            preview(title: "Memories", icon: "photo.on.rectangle",
-                    description: "Shared albums and preserved originals will appear here.")
+            MemoriesTab(library: libraries.library(for: group), groupID: $selectedGroup)
+                .id("memories-\(selectedGroup)")
                 .tabItem { Label("Memories", systemImage: "photo.on.rectangle") }
                 .tag(Tab.memories)
-            preview(title: "Documents", icon: "doc",
-                    description: "Group documents and versions will appear here.")
+            DocumentsTab(library: libraries.library(for: group), groupID: $selectedGroup)
+                .id("documents-\(selectedGroup)")
                 .tabItem { Label("Documents", systemImage: "doc") }
                 .tag(Tab.documents)
 
@@ -109,23 +136,6 @@ private struct PrototypeHome: View {
         let policy = RoutingPolicy(mode: mode == 1 ? .serverOnly : mode == 2 ? .nearbyOnly : .automatic,
                                    enabledNearby: enabled)
         return policy.permitted(available: Set(Transport.allCases)).map(\.rawValue).sorted()
-    }
-
-    private func preview(title: String, icon: String, description: String) -> some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                Label(group.name + " · " + group.audience, systemImage: "person.2")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                ContentUnavailableView(title, systemImage: icon,
-                    description: Text(description + " This is a development preview."))
-                Picker("Group", selection: $selectedGroup) {
-                    ForEach(groups) { group in Text(group.name).tag(group.id) }
-                }
-                .pickerStyle(.menu)
-            }
-            .padding()
-            .navigationTitle(title)
-        }
     }
 }
 

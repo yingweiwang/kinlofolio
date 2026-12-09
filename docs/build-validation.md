@@ -30,3 +30,16 @@ All 12 tests also passed GitHub Actions run 47843124580.
 
 Tinode codec tests bring the local total to 16 XCTest cases with zero failures.
 The iOS preview and 12-test predecessor passed GitHub Actions run 47843718829.
+
+## 9 December 2026
+
+Library and catalog tests, including Chinese search and a 100,000-row synthetic catalog, run with `swift test`. This environment is Linux and has no iOS SDK, so the Memories and Documents screens were not launched. Unsigned device compile remains:
+
+```sh
+xcodebuild -project apps/ios/Kinlofolio.xcodeproj -scheme Kinlofolio \
+  -sdk iphoneos -destination 'generic/platform=iOS' \
+  -derivedDataPath /tmp/kinlofolio-ios \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+```
+
+Simulator and device commands are in apps/ios/README.md. The simulators on the owner's Xcode 27.2 are named "iPhone 18 Pro" and "iPad Pro 13-inch (M5)". Simulator `xcodebuild` needs `ONLY_ACTIVE_ARCH=YES`, which the project now sets, or the x86_64 slice fails to resolve KinlofolioCore. Team ID is `997W5VQ6LA`. Deployment target stays iOS 17 so the same build runs on iOS/iPadOS 27.2.1.

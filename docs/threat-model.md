@@ -23,3 +23,4 @@ Account password resets alone must not recover content keys. Losing all devices 
 Revocation affects future access after applicable updates; downloaded copies cannot be recalled.
 Servers may still observe routing identifiers, membership, timestamps and sizes. Radio discovery needs its own metadata review.
 The Swift cryptography pilots are limited to synthetic test content. Production key management and protocol review are pending.
+The local catalog uses SHA-256 for duplicate detection and has no application-level encryption. Use synthetic content in the catalog. See [ADR 0002](adr-0002-local-catalog.md).

@@ -12,3 +12,5 @@ NoiseProtocol.swift and pinned vector fixtures under its Unlicense; see ThirdPar
 Production adoption still depends on security, lifecycle and interoperability review.
 Tinode remains the first relay candidate; Matrix remains the comparison candidate.
 The experiment does not demonstrate a complete encrypted messaging integration.
+
+Local Memories and Documents are recorded separately in [ADR 0002](adr-0002-local-catalog.md). That decision does not choose a cipher or a relay.

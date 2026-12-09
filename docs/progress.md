@@ -86,6 +86,9 @@
   the new message without being able to read earlier pair history. Temporary test
   topics and the third account were removed.
 
+## 9 December 2026
+Local Memories and Documents: platform-neutral library, SQLite catalog, Chinese and English search, and the two iOS tabs. Catalog encryption, sync and the proof gates are unchanged. The iOS screens were not launched in this environment.
+
 ## Not yet implemented
 Real accounts, verified device enrollment, production key storage, recovery,
 recipient session recovery, group crypto integration, BLE/LAN adapters,

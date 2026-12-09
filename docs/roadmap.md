@@ -21,6 +21,17 @@
 9. Minimal Android peer passes exact protocol fixtures; measure real phone runtime and throughput.
 10. Fresh-device recovery restores encrypted data without operator access.
 
+On 9 December 2026 Dr. Wang waived the line below for the local Memories and Documents tabs only, using synthetic data. Conversations, identity, keys and transports stay behind the proof gates. The catalog is not the protected database in the threat model yet.
+
 Do not expand to full library implementation until identity, key lifecycle and reconciliation gates pass.
-Current unit tests prove pure model behavior only. They do not prove encryption, persistence,
-server integration, Bluetooth, Wi-Fi interoperability or background execution.
+
+## Local Memories and Documents
+- [x] Record the local catalog decision (ADR 0002) and the schema an Android client can reimplement.
+- [x] Platform-neutral dates, tags, people-as-tags, albums, places, operations and search rules.
+- [x] SQLite catalog with FTS, Chinese and English search, date overlap, duplicate hashes and an operation log.
+- [x] iOS Memories and Documents tabs, including iPhone and iPad layouts, Photos import, Files import and the document scanner.
+- [ ] Encrypt the catalog and blobs after the key-storage decision. SQLCipher remains the candidate.
+- [ ] Sync the operation log and originals. The log is append-only so this can be added without a new model.
+- [ ] PhotoKit full-library import, near-duplicate review UI, maps, and an Android client.
+
+Current library tests use synthetic rows. They do not prove encryption, device backup, Bluetooth, Wi-Fi or background execution.
