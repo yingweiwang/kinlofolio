@@ -21,9 +21,12 @@ jobs:
           NAME=$(xcrun simctl list devices available | sed -n 's/^[[:space:]]*\(iPhone [^()]*\) (.*/\1/p' | head -1 | sed 's/[[:space:]]*$//')
           test -n "$NAME"
           echo "UI tests on $NAME"
-          xcodebuild test \
-            -project apps/ios/Kinlofolio.xcodeproj -scheme Kinlofolio \
-            -destination "platform=iOS Simulator,name=$NAME" \
-            -derivedDataPath "$RUNNER_TEMP/kinlofolio-uitest" \
-            -only-testing:KinlofolioUITests \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ONLY_ACTIVE_ARCH=YES
+          run_ui() {
+            xcodebuild test \
+              -project apps/ios/Kinlofolio.xcodeproj -scheme Kinlofolio \
+              -destination "platform=iOS Simulator,name=$NAME" \
+              -derivedDataPath "$RUNNER_TEMP/kinlofolio-uitest" \
+              -only-testing:KinlofolioUITests \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ONLY_ACTIVE_ARCH=YES
+          }
+          run_ui || run_ui

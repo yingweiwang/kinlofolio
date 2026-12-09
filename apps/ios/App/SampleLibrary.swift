@@ -4,8 +4,9 @@ import KinlofolioLibrary
 
 enum SampleLibrary {
     static func seedIfNeeded(_ catalog: Catalog, group: PreviewGroup) throws {
-        if try catalog.count(LibraryQuery(kinds: [.photo])) < 60 {
-            let imported = try importSamplePhotos(catalog)
+        let wanted = group.id == "personal" ? 60 : 12
+        if try catalog.count(LibraryQuery(kinds: [.photo])) < wanted {
+            let imported = try importSamplePhotos(catalog, limit: group.id == "personal" ? nil : 12)
             if imported.count >= 3 {
                 _ = try catalog.addTag(named: "奶奶", kind: .person, to: Array(imported.prefix(8)))
                 _ = try catalog.addTag(named: "家庭", kind: .general, to: Array(imported.prefix(4)))
@@ -44,7 +45,7 @@ enum SampleLibrary {
     }
 
     /// Eighty-four synthetic photos, several on the same day, so a continuous grid fills every row.
-    private static func importSamplePhotos(_ catalog: Catalog) throws -> [UUID] {
+    private static func importSamplePhotos(_ catalog: Catalog, limit: Int?) throws -> [UUID] {
         let events: [(Int, Int, Int, String, String, UInt8, UInt8, UInt8, Int)] = [
             (2016, 11, 2, "kitchen", "home", 150, 118, 86, 6),
             (2012, 8, 9, "reunion", "family", 120, 96, 72, 8),
@@ -84,6 +85,7 @@ enum SampleLibrary {
                 ))
                 if case .imported(let id) = result { imported.append(id) }
                 index += 1
+                if let limit, index >= limit { return imported }
             }
         }
         return imported
