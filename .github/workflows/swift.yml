@@ -13,4 +13,5 @@ jobs:
         run: |
           xcodebuild -project apps/ios/Kinlofolio.xcodeproj -scheme Kinlofolio \
             -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/kinlofolio-ios" CODE_SIGNING_ALLOWED=NO build
+            -derivedDataPath "$RUNNER_TEMP/kinlofolio-ios" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build

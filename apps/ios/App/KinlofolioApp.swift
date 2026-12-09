@@ -1,4 +1,5 @@
 import SwiftUI
+import KinlofolioCore
 
 @main
 struct KinlofolioApp: App {
@@ -7,27 +8,15 @@ struct KinlofolioApp: App {
     }
 }
 
-private struct PreviewGroup: Identifiable, Hashable {
-    let id: String
-    let name: String
-    let audience: String
-}
-
 private struct PrototypeHome: View {
-    private let groups = [
-        PreviewGroup(id: "personal", name: "Personal", audience: "Only you"),
-        PreviewGroup(id: "household", name: "Household", audience: "Sample household"),
-        PreviewGroup(id: "family", name: "Family", audience: "Sample family")
-    ]
+    @StateObject private var libraries = LibraryHost()
     @State private var selectedGroup = "personal"
     @State private var mode = 0
     @State private var lan = true
     @State private var peerWiFi = true
     @State private var bluetooth = true
 
-    private var group: PreviewGroup {
-        groups.first { $0.id == selectedGroup } ?? groups[0]
-    }
+    private var group: PreviewGroup { SampleGroups.group(selectedGroup) }
 
     var body: some View {
         TabView {
@@ -40,7 +29,7 @@ private struct PrototypeHome: View {
                     }
                     Section("Group") {
                         Picker("Audience", selection: $selectedGroup) {
-                            ForEach(groups) { group in Text(group.name).tag(group.id) }
+                            ForEach(SampleGroups.all) { group in Text(group.name).tag(group.id) }
                         }
                         Label(group.audience, systemImage: "person.2")
                     }
@@ -57,11 +46,12 @@ private struct PrototypeHome: View {
             preview(title: "Chats", icon: "bubble.left.and.bubble.right",
                     description: "Private conversations will appear here.")
                 .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right") }
-            preview(title: "Memories", icon: "photo.on.rectangle",
-                    description: "Shared albums and preserved originals will appear here.")
+
+            MemoriesTab(library: libraries.library(for: group), groupID: $selectedGroup)
+                .id("memories-\(selectedGroup)")
                 .tabItem { Label("Memories", systemImage: "photo.on.rectangle") }
-            preview(title: "Documents", icon: "doc",
-                    description: "Group documents and versions will appear here.")
+            DocumentsTab(library: libraries.library(for: group), groupID: $selectedGroup)
+                .id("documents-\(selectedGroup)")
                 .tabItem { Label("Documents", systemImage: "doc") }
 
             NavigationStack {
@@ -107,7 +97,7 @@ private struct PrototypeHome: View {
                 ContentUnavailableView(title, systemImage: icon,
                     description: Text(description + " This is a development preview."))
                 Picker("Group", selection: $selectedGroup) {
-                    ForEach(groups) { group in Text(group.name).tag(group.id) }
+                    ForEach(SampleGroups.all) { group in Text(group.name).tag(group.id) }
                 }
                 .pickerStyle(.menu)
             }

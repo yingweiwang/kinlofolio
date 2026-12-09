@@ -10,6 +10,9 @@
 - GitHub Actions run 47843718829 passed unit tests and iOS compile.
 - Tinode ciphertext JSON codec: local total 16 XCTest cases, zero failures.
 
+## 9 December 2026
+Local Memories and Documents: platform-neutral library, SQLite catalog, Chinese and English search, and the two iOS tabs. Catalog encryption, sync and the proof gates are unchanged. The iOS screens were not launched in this environment.
+
 ## Not yet implemented
 Real accounts, verified device enrollment, production key storage, recovery,
 durable outbox, group crypto integration, websocket relay session, BLE/LAN adapters,

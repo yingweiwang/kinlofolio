@@ -3,8 +3,7 @@
 A private digital home for conversations, memories and documents across independent groups.
 
 ## Status
-Phase 0 foundation. This repository contains a transport-neutral Swift package and specifications.
-A SwiftUI iOS preview is available in [apps/ios](apps/ios/README.md); it uses sample data only. No production encryption, Tinode, BLE or file transfer is implemented.
+Phase 0 foundation, plus a local Memories and Documents preview. The Swift package still has routing, a ledger and a Tinode codec. `KinlofolioLibrary` and `KinlofolioCatalog` add an offline photo and document catalog. The iOS preview in [apps/ios](apps/ios/README.md) shows those two tabs with generated sample data. The catalog is not encrypted. No production encryption, Tinode session, BLE or file transfer is implemented.
 An isolated BitChat Noise experiment now validates pinned upstream vectors, tamper rejection,
 replay rejection and out-of-order packets. It is not linked into the application core.
 
@@ -24,6 +23,7 @@ Matrix remains a comparison candidate. Selection requires device, lifecycle and 
 - [Threat model](docs/threat-model.md)
 - [Protocol boundary](docs/protocol.md)
 - [Phase 0 and proof checklist](docs/roadmap.md)
+- [Local Memories and Documents](docs/library.md)
 - [Dependency review](docs/dependencies.md)
 
 Do not put private family content, credentials or device keys in this repository.
