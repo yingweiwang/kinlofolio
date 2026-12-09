@@ -8,7 +8,7 @@ import KinlofolioLibrary
 
 enum ImportBuilder {
     static func photoRequest(data: Data, filename: String?, sourceRef: String?) -> ImportRequest {
-        var metadata = ImageMetadataReader.read(data, filename: filename)
+        let metadata = ImageMetadataReader.read(data, filename: filename)
         let derivatives = ImageDerivatives.make(from: data)
         return ImportRequest(
             original: data, mime: mime(filename: filename, fallback: "image/jpeg"), filename: filename,
@@ -42,7 +42,7 @@ enum ImportBuilder {
         guard let data = document.dataRepresentation() else { return nil }
         let text = VisionText.recognize(images: images)
         let preview = images.first?.jpegData(compressionQuality: 0.7)
-        var metadata = ImportMetadata(title: "Scan", documentType: "scan")
+        let metadata = ImportMetadata(title: "Scan", documentType: "scan")
         return (ImportRequest(
             original: data, mime: "application/pdf", filename: "scan.pdf", kind: .scan, source: .scanner,
             thumbnail: preview, screen: preview, metadata: metadata

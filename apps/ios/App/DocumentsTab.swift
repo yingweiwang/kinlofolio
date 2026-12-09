@@ -213,35 +213,44 @@ struct DocumentDetailView: View {
     var body: some View {
         Group {
             if let detail {
-                if wide {
-                    HStack(spacing: 0) {
-                        preview(detail)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .padding(16)
-                        meta(detail)
-                            .frame(minWidth: 340, idealWidth: 400, maxWidth: 440)
-                    }
-                } else {
-                    meta(detail)
-                }
-                .navigationTitle(detail.summary.title ?? "Document")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) { Button("Export") { exporting = true } }
-                    ToolbarItem(placement: .topBarTrailing) { Button("Add version") { showVersionImporter = true } }
-                }
-                .fileImporter(isPresented: $showVersionImporter, allowedContentTypes: [.data]) { result in
-                    if case .success(let url) = result, url.startAccessingSecurityScopedResource() {
-                        defer { url.stopAccessingSecurityScopedResource() }
-                        if let data = try? Data(contentsOf: url) {
-                            library.addVersion(item: itemID, data: data, mime: "application/octet-stream", filename: url.lastPathComponent)
-                        }
-                    }
-                }
-                .fileExporter(isPresented: $exporting, document: exportFile(detail), contentType: .data, defaultFilename: detail.summary.filename ?? "document") { _ in }
+                documentBody(detail)
             } else {
                 ContentUnavailableView("Document unavailable", systemImage: "doc")
             }
+        }
+    }
+
+    private func documentBody(_ detail: ItemDetail) -> some View {
+        documentLayout(detail)
+            .navigationTitle(detail.summary.title ?? "Document")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Export") { exporting = true } }
+                ToolbarItem(placement: .topBarTrailing) { Button("Add version") { showVersionImporter = true } }
+            }
+            .fileImporter(isPresented: $showVersionImporter, allowedContentTypes: [.data]) { result in
+                if case .success(let url) = result, url.startAccessingSecurityScopedResource() {
+                    defer { url.stopAccessingSecurityScopedResource() }
+                    if let data = try? Data(contentsOf: url) {
+                        library.addVersion(item: itemID, data: data, mime: "application/octet-stream", filename: url.lastPathComponent)
+                    }
+                }
+            }
+            .fileExporter(isPresented: $exporting, document: exportFile(detail), contentType: .data, defaultFilename: detail.summary.filename ?? "document") { _ in }
+    }
+
+    @ViewBuilder
+    private func documentLayout(_ detail: ItemDetail) -> some View {
+        if wide {
+            HStack(spacing: 0) {
+                preview(detail)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(16)
+                meta(detail)
+                    .frame(minWidth: 340, idealWidth: 400, maxWidth: 440)
+            }
+        } else {
+            meta(detail)
         }
     }
 

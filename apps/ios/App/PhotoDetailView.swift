@@ -22,43 +22,52 @@ struct PhotoDetailView: View {
     var body: some View {
         Group {
             if let detail {
-                if wide {
-                    HStack(spacing: 0) {
-                        ScrollView {
-                            photoImage(detail)
-                                .frame(maxWidth: .infinity)
-                                .padding(24)
-                        }
-                        .background(Color(uiColor: .secondarySystemBackground))
-                        meta(detail, showsImage: false)
-                            .frame(minWidth: 340, idealWidth: 400, maxWidth: 440)
-                    }
-                } else {
-                    meta(detail, showsImage: true)
-                }
-                .navigationTitle(detail.summary.title ?? "Photo")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(detail.summary.favorite ? "Unfavorite" : "Favorite") {
-                            library.setFavorite(!detail.summary.favorite, items: [itemID])
-                            library.reloadMemories(text: "", browse: .all)
-                        }
-                    }
-                    if let path = detail.summary.originalPath, let data = library.bytes(path) {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            ShareLink(item: ImagePayload(data: data), preview: SharePreview(detail.summary.title ?? "Photo", image: Image(systemName: "photo")))
-                        }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Export") { exporting = true }
-                        }
-                    }
-                }
-                .fileExporter(isPresented: $exporting, document: exportDocument(detail) ?? ExportedFile(data: Data(), type: .image), contentType: .image, defaultFilename: detail.summary.filename ?? "photo") { _ in }
-                .onAppear { caption = detail.summary.caption ?? "" }
+                photoBody(detail)
             } else {
                 ContentUnavailableView("Photo unavailable", systemImage: "photo")
             }
+        }
+    }
+
+    private func photoBody(_ detail: ItemDetail) -> some View {
+        photoLayout(detail)
+            .navigationTitle(detail.summary.title ?? "Photo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(detail.summary.favorite ? "Unfavorite" : "Favorite") {
+                        library.setFavorite(!detail.summary.favorite, items: [itemID])
+                        library.reloadMemories(text: "", browse: .all)
+                    }
+                }
+                if let path = detail.summary.originalPath, let data = library.bytes(path) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ShareLink(item: ImagePayload(data: data), preview: SharePreview(detail.summary.title ?? "Photo", image: Image(systemName: "photo")))
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Export") { exporting = true }
+                    }
+                }
+            }
+            .fileExporter(isPresented: $exporting, document: exportDocument(detail) ?? ExportedFile(data: Data(), type: .image), contentType: .image, defaultFilename: detail.summary.filename ?? "photo") { _ in }
+            .onAppear { caption = detail.summary.caption ?? "" }
+    }
+
+    @ViewBuilder
+    private func photoLayout(_ detail: ItemDetail) -> some View {
+        if wide {
+            HStack(spacing: 0) {
+                ScrollView {
+                    photoImage(detail)
+                        .frame(maxWidth: .infinity)
+                        .padding(24)
+                }
+                .background(Color(uiColor: .secondarySystemBackground))
+                meta(detail, showsImage: false)
+                    .frame(minWidth: 340, idealWidth: 400, maxWidth: 440)
+            }
+        } else {
+            meta(detail, showsImage: true)
         }
     }
 
