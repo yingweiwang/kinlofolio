@@ -42,4 +42,4 @@ xcodebuild -project apps/ios/Kinlofolio.xcodeproj -scheme Kinlofolio \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
 ```
 
-Simulator and device commands are in apps/ios/README.md. Team ID is `997W5VQ6LA`. Deployment target stays iOS 17 so the same build runs on iOS/iPadOS 27.2.1.
+Simulator and device commands are in apps/ios/README.md. The simulators on the owner's Xcode 27.2 are named "iPhone 18 Pro" and "iPad Pro 13-inch (M5)". Simulator `xcodebuild` needs `ONLY_ACTIVE_ARCH=YES`, which the project now sets, or the x86_64 slice fails to resolve KinlofolioCore. Team ID is `997W5VQ6LA`. Deployment target stays iOS 17 so the same build runs on iOS/iPadOS 27.2.1.

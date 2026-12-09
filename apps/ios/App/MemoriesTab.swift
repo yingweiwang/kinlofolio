@@ -19,6 +19,7 @@ struct MemoriesTab: View {
     @State private var tagKind: TagKind = .general
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
+    @State private var columnVisibility = NavigationSplitViewVisibility.all
 
     private var wide: Bool { horizontalSize == .regular && verticalSize == .regular }
     private var group: PreviewGroup { SampleGroups.group(groupID) }
@@ -26,8 +27,10 @@ struct MemoriesTab: View {
     var body: some View {
         Group {
             if wide {
-                NavigationSplitView {
-                    filterList.navigationTitle("Memories")
+                NavigationSplitView(columnVisibility: $columnVisibility) {
+                    filterList
+                        .navigationTitle("Memories")
+                        .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 340)
                 } content: {
                     gallery.navigationTitle(browseTitle)
                 } detail: {
@@ -124,14 +127,26 @@ struct MemoriesTab: View {
         .onChange(of: photoItems) { _, items in importPhotos(items) }
     }
 
+    private var gridColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: wide ? 140 : 108), spacing: 3)]
+    }
+
     private var photoGrid: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 148 : 112, maximum: 220), spacing: 2)], spacing: 2) {
+        ScrollView(.vertical) {
+            Text(group.audience)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.top, 4)
+            LazyVGrid(columns: gridColumns, spacing: 3) {
                 ForEach(library.memories) { item in
                     photoCell(item)
                 }
             }
+            .padding(3)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var timeline: some View {
@@ -141,7 +156,7 @@ struct MemoriesTab: View {
             LazyVStack(alignment: .leading, spacing: 18) {
                 ForEach(years, id: \.self) { year in
                     Text(String(year)).font(.title2.bold()).padding(.horizontal, 12)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 148 : 112, maximum: 220), spacing: 2)], spacing: 2) {
+                    LazyVGrid(columns: gridColumns, spacing: 3) {
                         ForEach(groups[year] ?? []) { photoCell($0) }
                     }
                 }
@@ -157,30 +172,44 @@ struct MemoriesTab: View {
                 selected = item.id
             }
         } label: {
-            ZStack(alignment: .bottomLeading) {
-                if let image = ThumbnailCache.image(root: library.directory, relative: item.thumbnailPath ?? item.originalPath) {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    Rectangle().fill(Color.secondary.opacity(0.15))
-                    Image(systemName: "photo").foregroundStyle(.secondary)
+            Color(uiColor: .secondarySystemFill)
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    if let image = ThumbnailCache.image(root: library.directory, relative: item.thumbnailPath ?? item.originalPath) {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "photo").foregroundStyle(.secondary)
+                    }
                 }
-                Text(group.audience).font(.caption2).padding(4)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .padding(4)
-                if item.favorite {
-                    Image(systemName: "heart.fill").foregroundStyle(.white).shadow(radius: 2).padding(6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .overlay(alignment: .bottomLeading) {
+                    Text(group.audience)
+                        .font(.caption2)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(6)
                 }
-                if multiSelect {
-                    Image(systemName: picked.contains(item.id) ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(.white).padding(6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .overlay(alignment: .topTrailing) {
+                    if item.favorite {
+                        Image(systemName: "heart.fill")
+                            .foregroundStyle(.white)
+                            .shadow(radius: 2)
+                            .padding(6)
+                    }
                 }
-            }
-            .frame(minHeight: 110)
-            .aspectRatio(1, contentMode: .fit)
-            .clipped()
-            .overlay {
-                if selected == item.id && !multiSelect { Rectangle().stroke(Color.accentColor, lineWidth: 3) }
-            }
+                .overlay(alignment: .topLeading) {
+                    if multiSelect {
+                        Image(systemName: picked.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(.white)
+                            .shadow(radius: 2)
+                            .padding(6)
+                    }
+                }
+                .clipped()
+                .overlay {
+                    if selected == item.id && !multiSelect { Rectangle().stroke(Color.accentColor, lineWidth: 3) }
+                }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(item.title ?? item.caption ?? "Photo"), \(item.dateText), \(group.audience)")
@@ -194,9 +223,6 @@ struct MemoriesTab: View {
                     ForEach(SampleGroups.all) { group in Text(group.name).tag(group.id) }
                 }
             }
-        }
-        ToolbarItem(placement: .principal) {
-            Text(group.audience).font(.caption).foregroundStyle(.secondary)
         }
         ToolbarItem(placement: .topBarTrailing) {
             PhotosPicker(selection: $photoItems, maxSelectionCount: 40, matching: .images) {

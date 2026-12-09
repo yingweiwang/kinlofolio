@@ -27,7 +27,7 @@ enum SampleLibrary {
             let result = try catalog.importOriginal(ImportRequest(
                 original: png, mime: "image/png", filename: "sample-\(index).png", kind: .photo, source: .synthetic,
                 thumbnail: derivatives.thumbnail, screen: derivatives.screen,
-                metadata: ImportMetadata(captured: photo.4, caption: photo.0, title: photo.0),
+                metadata: ImportMetadata(captured: photo.4, title: photo.0, caption: photo.0),
                 tags: [(name: photo.5, kind: .general)]
             ))
             if case .imported(let id) = result { imported.append(id) }
@@ -45,8 +45,8 @@ enum SampleLibrary {
         let note = minimalPDF(title: "Household note for \(group.name)")
         let document = try catalog.importOriginal(ImportRequest(
             original: note, mime: "application/pdf", filename: "household-note.pdf", kind: .document, source: .synthetic,
-            metadata: ImportMetadata(title: "Household note", documentType: "letter",
-                                      captured: DateSpec.day(year: 2020, month: 3, day: 2, origin: .user))
+            metadata: ImportMetadata(captured: DateSpec.day(year: 2020, month: 3, day: 2, origin: .user),
+                                      title: "Household note", documentType: "letter")
         ))
         if case .imported(let id) = document {
             try catalog.setFolder(folder, itemID: id)
@@ -57,7 +57,7 @@ enum SampleLibrary {
         let letter = Data("A synthetic letter about a family reunion. 家庭聚会在北京。".utf8)
         _ = try catalog.importOriginal(ImportRequest(
             original: letter, mime: "text/plain", filename: "reunion.txt", kind: .document, source: .synthetic,
-            metadata: ImportMetadata(title: "Reunion letter", documentType: "letter", caption: "家庭聚会在北京")
+            metadata: ImportMetadata(title: "Reunion letter", caption: "家庭聚会在北京", documentType: "letter")
         ))
         UserDefaults.standard.set(true, forKey: key)
     }

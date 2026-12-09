@@ -300,7 +300,7 @@ extension Catalog {
               let origin = DateOrigin(rawValue: row.text(13) ?? "") else { return "No date" }
         let spec = DateSpec(startMicros: row.int(8), endMicros: row.int(9), precision: precision, certainty: certainty,
                              label: row.text(12), tzOffsetMinutes: row.isNull(14) ? nil : Int(row.int(14)), origin: origin)
-        return spec.displayText
+        return spec.displayText(in: .current)
     }
 
     func blobPath(_ role: ObjectRole, _ text: String?) -> String? {

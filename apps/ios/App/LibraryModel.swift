@@ -87,13 +87,19 @@ final class GroupLibrary: ObservableObject {
     init(group: PreviewGroup, directory: URL, deviceID: UUID) {
         self.group = group
         self.directory = directory
+        let opened: Catalog
         do {
-            let opened = try Catalog(directory: directory, groupID: group.catalogID, deviceID: deviceID)
-            catalog = opened
+            opened = try Catalog(directory: directory, groupID: group.catalogID, deviceID: deviceID)
             try SampleLibrary.seedIfNeeded(opened, group: group)
-            try reloadLists()
         } catch {
             catalog = nil
+            errorMessage = error.localizedDescription
+            return
+        }
+        catalog = opened
+        do {
+            try reloadLists()
+        } catch {
             errorMessage = error.localizedDescription
         }
     }

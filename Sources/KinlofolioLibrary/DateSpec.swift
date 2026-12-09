@@ -90,17 +90,35 @@ public struct DateSpec: Equatable, Hashable, Sendable, Codable {
         return natural == endMicros
     }
 
-    /// English summary. A verbatim `label` wins over the generated text.
+    /// English summary using the stored wall-clock components. A verbatim `label` wins.
+    /// User, EXIF and filename dates are floating and are not shifted into a time zone.
     public var displayText: String {
+        formatted(start: CivilCalendar.parts(micros: startMicros),
+                  end: isSingleBucket ? nil : CivilCalendar.parts(micros: max(startMicros, endMicros - 1)))
+    }
+
+    /// Import and file-system instants are real UTC moments and are shown in `timeZone`.
+    /// Floating dates (user, EXIF, filename, seasons, decades) keep `displayText`.
+    public func displayText(in timeZone: TimeZone) -> String {
+        switch origin {
+        case .importTime, .fileTimes:
+            let start = Self.zonedParts(unixMicros: startMicros, timeZone: timeZone)
+            let end = isSingleBucket ? nil : Self.zonedParts(unixMicros: max(startMicros, endMicros - 1), timeZone: timeZone)
+            return formatted(start: start, end: end)
+        default:
+            return displayText
+        }
+    }
+
+    private func formatted(start: CivilCalendar.Parts, end: CivilCalendar.Parts?) -> String {
         if let label, !label.isEmpty { return label }
+        let left = Self.describe(start, precision: precision)
         let base: String
-        if isSingleBucket {
-            base = Self.describeBucket(startMicros: startMicros, precision: precision)
-        } else {
-            let last = max(startMicros, endMicros - 1)
-            let left = Self.describeBucket(startMicros: startMicros, precision: precision)
-            let right = Self.describeBucket(startMicros: last, precision: precision)
+        if let end {
+            let right = Self.describe(end, precision: precision)
             base = left == right ? left : "\(left) – \(right)"
+        } else {
+            base = left
         }
         switch certainty {
         case .exact: return base
@@ -223,7 +241,7 @@ public struct DateSpec: Equatable, Hashable, Sendable, Codable {
         }
     }
 
-    static func seasonContaining(month: Int) -> Season? {
+    public static func seasonContaining(month: Int) -> Season? {
         switch month {
         case 3, 4, 5: return .spring
         case 6, 7, 8: return .summer
@@ -233,8 +251,16 @@ public struct DateSpec: Equatable, Hashable, Sendable, Codable {
         }
     }
 
-    static func describeBucket(startMicros: Int64, precision: DatePrecision) -> String {
-        let parts = CivilCalendar.parts(micros: startMicros)
+    static func zonedParts(unixMicros: Int64, timeZone: TimeZone) -> CivilCalendar.Parts {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let date = Date(timeIntervalSince1970: Double(unixMicros) / Double(CivilCalendar.microsPerSecond))
+        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        return CivilCalendar.Parts(year: components.year ?? 1970, month: components.month ?? 1, day: components.day ?? 1,
+                                    hour: components.hour ?? 0, minute: components.minute ?? 0, second: components.second ?? 0)
+    }
+
+    static func describe(_ parts: CivilCalendar.Parts, precision: DatePrecision) -> String {
         switch precision {
         case .second:
             return "\(parts.day) \(shortMonth(parts.month)) \(parts.year), \(two(parts.hour)):\(two(parts.minute)):\(two(parts.second))"

@@ -17,6 +17,7 @@ struct DocumentsTab: View {
     @State private var showImporter = false
     @State private var showScanner = false
     @State private var importing = false
+    @State private var columnVisibility = NavigationSplitViewVisibility.all
 
     private var wide: Bool { horizontalSize == .regular && verticalSize == .regular }
     private var group: PreviewGroup { SampleGroups.group(groupID) }
@@ -25,8 +26,10 @@ struct DocumentsTab: View {
     var body: some View {
         Group {
             if wide {
-                NavigationSplitView {
-                    filterList.navigationTitle("Documents")
+                NavigationSplitView(columnVisibility: $columnVisibility) {
+                    filterList
+                        .navigationTitle("Documents")
+                        .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 340)
                 } content: {
                     documentList.navigationTitle(browseTitle)
                 } detail: {
@@ -199,21 +202,27 @@ struct DocumentDetailView: View {
     @ObservedObject var library: GroupLibrary
     let itemID: UUID
     let audience: String
+    @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var tagDraft = ""
     @State private var showVersionImporter = false
     @State private var exporting = false
 
     private var detail: ItemDetail? { library.detail(itemID) }
+    private var wide: Bool { horizontalSize == .regular }
 
     var body: some View {
         Group {
             if let detail {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 16) {
-                        preview(detail).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        meta(detail).frame(width: 360)
+                if wide {
+                    HStack(spacing: 0) {
+                        preview(detail)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .padding(16)
+                        meta(detail)
+                            .frame(minWidth: 340, idealWidth: 400, maxWidth: 440)
                     }
-                    ScrollView { VStack(alignment: .leading, spacing: 16) { preview(detail).frame(minHeight: 280); meta(detail) }.padding() }
+                } else {
+                    meta(detail)
                 }
                 .navigationTitle(detail.summary.title ?? "Document")
                 .navigationBarTitleDisplayMode(.inline)
@@ -251,9 +260,17 @@ struct DocumentDetailView: View {
 
     private func meta(_ detail: ItemDetail) -> some View {
         Form {
+            if !wide {
+                Section {
+                    preview(detail)
+                        .frame(maxWidth: .infinity)
+                        .frame(maxHeight: 320)
+                        .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                }
+            }
             Section {
                 LabeledContent("Audience", value: audience)
-                LabeledContent("Date", value: detail.effectiveDate?.displayText ?? detail.summary.dateText)
+                LabeledContent("Date", value: detail.effectiveDate?.displayText(in: .current) ?? detail.summary.dateText)
                 if let type = detail.documentType { LabeledContent("Type", value: type) }
                 if let expires = detail.expires { LabeledContent("Expires", value: expires.displayText) }
                 if detail.versions.filter(\.isHead).count > 1 {

@@ -17,17 +17,25 @@ struct PhotoDetailView: View {
 
     private var detail: ItemDetail? { library.detail(itemID) }
 
+    private var wide: Bool { horizontalSize == .regular }
+
     var body: some View {
         Group {
             if let detail {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 20) {
-                        media(detail).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        meta(detail).frame(width: 360)
+                if wide {
+                    HStack(spacing: 0) {
+                        ScrollView {
+                            photoImage(detail)
+                                .frame(maxWidth: .infinity)
+                                .padding(24)
+                        }
+                        .background(Color(uiColor: .secondarySystemBackground))
+                        meta(detail, showsImage: false)
+                            .frame(minWidth: 340, idealWidth: 400, maxWidth: 440)
                     }
-                    ScrollView { VStack(alignment: .leading, spacing: 16) { media(detail).frame(maxHeight: 460); meta(detail) }.padding() }
+                } else {
+                    meta(detail, showsImage: true)
                 }
-                .padding(horizontalSize == .regular ? 16 : 0)
                 .navigationTitle(detail.summary.title ?? "Photo")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -55,25 +63,24 @@ struct PhotoDetailView: View {
     }
 
     @ViewBuilder
-    private func media(_ detail: ItemDetail) -> some View {
+    private func photoImage(_ detail: ItemDetail) -> some View {
         let path = displayPath(detail)
-        ZStack {
-            if let image = ThumbnailCache.image(root: library.directory, relative: path) {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .scaleEffect(zoom)
-                    .gesture(MagnificationGesture().onChanged { value in
-                        zoom = value
-                        if DerivativePolicy.standard.usesOriginal(for: .zoom, requestedMaxEdge: Int(value * 2800)) {
-                            showOriginal = true
-                        }
-                    })
-            } else {
-                ContentUnavailableView("No preview", systemImage: "photo")
-            }
+        if let image = ThumbnailCache.image(root: library.directory, relative: path) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .scaleEffect(zoom)
+                .gesture(MagnificationGesture().onChanged { value in
+                    zoom = min(max(value, 1), 4)
+                    if DerivativePolicy.standard.usesOriginal(for: .zoom, requestedMaxEdge: Int(zoom * 2800)) {
+                        showOriginal = true
+                    }
+                })
+                .accessibilityLabel("\(detail.summary.caption ?? "Photo"), \(detail.summary.dateText), \(audience)")
+        } else {
+            ContentUnavailableView("No preview", systemImage: "photo")
+                .frame(height: 220)
         }
-        .frame(maxWidth: .infinity, minHeight: 220)
-        .background(Color.black.opacity(0.04))
-        .accessibilityLabel("\(detail.summary.caption ?? "Photo"), \(detail.summary.dateText), \(audience)")
     }
 
     private func displayPath(_ detail: ItemDetail) -> String? {
@@ -81,11 +88,19 @@ struct PhotoDetailView: View {
         return detail.summary.screenPath ?? detail.summary.thumbnailPath ?? detail.summary.originalPath
     }
 
-    private func meta(_ detail: ItemDetail) -> some View {
+    private func meta(_ detail: ItemDetail, showsImage: Bool) -> some View {
         Form {
+            if showsImage {
+                Section {
+                    photoImage(detail)
+                        .frame(maxWidth: .infinity)
+                        .frame(maxHeight: 280)
+                        .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                }
+            }
             Section {
                 LabeledContent("Audience", value: audience)
-                LabeledContent("Date", value: detail.effectiveDate?.displayText ?? detail.summary.dateText)
+                LabeledContent("Date", value: detail.effectiveDate?.displayText(in: .current) ?? detail.summary.dateText)
                 if let origin = detail.effectiveDate?.origin {
                     LabeledContent("Date from", value: origin.rawValue)
                 }

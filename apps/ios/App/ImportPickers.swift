@@ -74,17 +74,17 @@ struct DocumentScanner: UIViewControllerRepresentable {
         init(_ parent: DocumentScanner) { self.parent = parent }
 
         func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
-            parent.onCancel()
+            MainActor.assumeIsolated { parent.onCancel() }
         }
 
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
-            parent.onCancel()
+            MainActor.assumeIsolated { parent.onCancel() }
         }
 
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
             var images: [UIImage] = []
             for index in 0..<scan.pageCount { images.append(scan.imageOfPage(at: index)) }
-            parent.onScan(images)
+            MainActor.assumeIsolated { parent.onScan(images) }
         }
     }
 }

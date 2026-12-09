@@ -43,4 +43,4 @@ Edits are append-only `LibraryOperation` values with stable UUIDs, a per-device 
 
 ## Deployment
 
-The iOS app still deploys to iOS 17, which runs on the iPhone 13 Pro Max, the 13-inch iPad Pro (M4) and the iPhone 18 simulator when those devices are on iOS/iPadOS 27.2.1. Signing uses team `997W5VQ6LA`. There is no Android target.
+The iOS app still deploys to iOS 17, which runs on the iPhone 13 Pro Max, the 13-inch iPad Pro (M5) and the iPhone 18 Pro simulator when those devices are on iOS/iPadOS 27.2.1. Signing uses team `997W5VQ6LA`. There is no Android target.

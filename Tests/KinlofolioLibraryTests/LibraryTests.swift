@@ -224,6 +224,12 @@ final class LibraryTests: XCTestCase {
         let encoded = try OperationJSON.data(operation)
         XCTAssertEqual(try OperationJSON.operation(encoded), operation)
         XCTAssertEqual(TombstoneRetention.purgeAfter(deletedAtMicros: 0), Int64(TombstoneRetention.days) * CivilCalendar.microsPerDay)
+        let imported = try XCTUnwrap(DateSpec.second(year: 1970, month: 1, day: 1, hour: 0, minute: 0, second: 0, origin: .importTime))
+        let halifax = TimeZone(secondsFromGMT: -4 * 3600)!
+        XCTAssertEqual(imported.displayText(in: halifax), "31 Dec 1969, 20:00:00")
+        XCTAssertEqual(imported.displayText(in: TimeZone(secondsFromGMT: 0)!), "1 Jan 1970, 00:00:00")
+        let floating = try XCTUnwrap(DateSpec.day(year: 1985, month: 7, day: 4, origin: .exif))
+        XCTAssertEqual(floating.displayText(in: halifax), floating.displayText)
     }
 
     private func advance(_ components: inout DateComponents) {
