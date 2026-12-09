@@ -58,6 +58,8 @@ enum PairedChats {
         var readThrough: Int? = 0
         var receiptSentThrough: Int? = nil
         var peerReadThrough: Int? = nil
+        var pinnedMessageID: String? = nil
+        var unreadBadgeMuted: Bool? = nil
         var id: String { topic }
     }
 
@@ -179,6 +181,30 @@ enum PairedChats {
         try save(rooms)
     }
 
+    static func toggleMessagePin(_ id: String, in room: Room) throws {
+        try updateLocalPreferences(in: room) { saved in
+            if saved.pinnedMessageID == id {
+                saved.pinnedMessageID = nil
+            } else if saved.hiddenMessageIDs?.contains(id) != true {
+                saved.pinnedMessageID = id
+            }
+        }
+    }
+
+    static func setUnreadBadgeMuted(_ muted: Bool, in room: Room) throws {
+        try updateLocalPreferences(in: room) { $0.unreadBadgeMuted = muted }
+    }
+
+    private static func updateLocalPreferences(in room: Room, update: (inout Room) -> Void) throws {
+        var rooms = try savedRooms()
+        guard let index = rooms.firstIndex(where: {
+            $0.id == room.id && $0.ownerUsername == room.ownerUsername && $0.deleted != true &&
+                $0.outboxGeneration == room.outboxGeneration
+        }) else { throw Failure.deletedChat }
+        update(&rooms[index])
+        try save(rooms)
+    }
+
     static func hiddenMessages(in room: Room) throws -> Set<String> {
         try rooms().first { $0.id == room.id && $0.ownerUsername == room.ownerUsername }?.hiddenMessageIDs ?? []
     }
@@ -191,6 +217,7 @@ enum PairedChats {
         var hidden = rooms[index].hiddenMessageIDs ?? []
         guard hidden.insert(id).inserted else { return }
         rooms[index].hiddenMessageIDs = hidden
+        if rooms[index].pinnedMessageID == id { rooms[index].pinnedMessageID = nil }
         try save(rooms)
     }
 

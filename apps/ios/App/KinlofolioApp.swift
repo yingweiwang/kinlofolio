@@ -161,7 +161,7 @@ private struct PairedChatsView: View {
             ForEach(rooms) { room in
                 NavigationLink(value: room.id) {
                     Label(room.title, systemImage: "lock.bubble")
-                        .badge(inbox.unread[room.topic, default: 0])
+                        .badge(room.unreadBadgeMuted == true ? 0 : inbox.unread[room.topic, default: 0])
                 }
             }
             if let errorMessage { Text(errorMessage).foregroundStyle(.secondary) }
@@ -279,6 +279,8 @@ private struct ChatSettingsView: View {
     let onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var title: String
+    @State private var unreadBadgeMuted: Bool
+    @State private var muteError: String?
     @State private var errorMessage: String?
     @State private var memberKeys: [String] = []
     @State private var memberNames: [String: String] = [:]
@@ -299,6 +301,7 @@ private struct ChatSettingsView: View {
         self.onRename = onRename
         self.onDelete = onDelete
         _title = State(initialValue: room.title)
+        _unreadBadgeMuted = State(initialValue: room.unreadBadgeMuted == true)
     }
 
     var body: some View {
@@ -352,6 +355,12 @@ private struct ChatSettingsView: View {
                             Text(invitationError).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
+                }
+                Section {
+                    Toggle("Mute unread badge", isOn: Binding(get: { unreadBadgeMuted }, set: setUnreadBadgeMuted))
+                    if let muteError { Text(muteError).font(.footnote).foregroundStyle(.secondary) }
+                } footer: {
+                    Text("New messages still arrive. The unread count is hidden for this chat on this device.")
                 }
                 Section {
                     Toggle("Tinode conversation preview", isOn: Binding(
@@ -419,6 +428,17 @@ private struct ChatSettingsView: View {
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+        }
+    }
+
+    private func setUnreadBadgeMuted(_ muted: Bool) {
+        do {
+            try PairedChats.setUnreadBadgeMuted(muted, in: room)
+            unreadBadgeMuted = muted
+            muteError = nil
+            onRename()
+        } catch {
+            muteError = error.localizedDescription
         }
     }
 
@@ -498,6 +518,11 @@ private struct PairedChatView: View {
     }
 
     private var usesTinodePreview: Bool { tinodePreviewTopic == room.topic }
+
+    private var pinnedMessage: PairedChatMessage? {
+        guard let id = room.pinnedMessageID else { return nil }
+        return chat.messages.first { $0.displayID == id }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -694,6 +719,39 @@ private struct PairedChatView: View {
         pendingRecall = message
     }
 
+    private func togglePin(_ message: PairedChatMessage) {
+        do {
+            try PairedChats.toggleMessagePin(message.displayID, in: room)
+            messageActionStatus = nil
+            onRename()
+        } catch {
+            messageActionStatus = error.localizedDescription
+        }
+    }
+
+    private func pinnedBar(_ message: PairedChatMessage, scroll: ScrollViewProxy) -> some View {
+        Button {
+            withAnimation { scroll.scrollTo(message.displayID, anchor: .center) }
+        } label: {
+            Label {
+                Text(message.photo == nil ? message.text : "Photo").lineLimit(1)
+            } icon: {
+                Image(systemName: "pin.fill")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .font(.subheadline.weight(.medium))
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .background(.bar)
+        .accessibilityLabel("Pinned message, " + (message.photo == nil ? message.text : "Photo"))
+        .accessibilityHint("Jumps to the message")
+        .contextMenu {
+            Button("Unpin message", systemImage: "pin.slash") { togglePin(message) }
+        }
+    }
+
     private func forward(_ message: PairedChatMessage) {
         messageActionStatus = nil
         pendingForward = message
@@ -718,16 +776,20 @@ private struct PairedChatView: View {
                     }
                     if usesTinodePreview {
                         TinodeConversationPreview(messages: chat.messages, peerReadThrough: chat.peerReadThrough,
+                                                  pinnedMessageID: room.pinnedMessageID, onTogglePin: togglePin,
                                                   onReply: reply, onForward: forward,
                                                   onRecall: recall, canRecall: canRecall, onDelete: delete)
                     } else {
                         ForEach(chat.messages, id: \.displayID) { message in
-                            standardMessageRow(message)
+                            standardMessageRow(message).id(message.displayID)
                         }
                     }
                     Color.clear.frame(height: 1).id("latest-message")
                 }
                 .padding()
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let pinnedMessage { pinnedBar(pinnedMessage, scroll: scroll) }
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: chat.messages.count, initial: true) { _, _ in
@@ -756,7 +818,8 @@ private struct PairedChatView: View {
                     in: RoundedRectangle(cornerRadius: 15))
         .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
         .contextMenu {
-            ChatMessageMenu(message: message, onReply: reply, onForward: forward,
+            ChatMessageMenu(message: message, isPinned: room.pinnedMessageID == message.displayID,
+                            onTogglePin: togglePin, onReply: reply, onForward: forward,
                             onRecall: recallAction, onDelete: delete)
         }
         .accessibilityLabel(message.outgoing
@@ -771,6 +834,8 @@ extension PairedChatMessage {
 
 struct ChatMessageMenu: View {
     let message: PairedChatMessage
+    let isPinned: Bool
+    let onTogglePin: (PairedChatMessage) -> Void
     let onReply: (PairedChatMessage) -> Void
     let onForward: (PairedChatMessage) -> Void
     let onRecall: ((PairedChatMessage) -> Void)?
@@ -782,6 +847,9 @@ struct ChatMessageMenu: View {
         }
         Button("Reply", systemImage: "arrowshape.turn.up.left") { onReply(message) }
         Button("Forward", systemImage: "arrowshape.turn.up.right") { onForward(message) }
+        Button(isPinned ? "Unpin message" : "Pin message", systemImage: isPinned ? "pin.slash" : "pin") {
+            onTogglePin(message)
+        }
         if let onRecall {
             Button("Recall", systemImage: "arrow.uturn.backward", role: .destructive) { onRecall(message) }
         }

@@ -4,6 +4,8 @@ import UIKit
 struct TinodeConversationPreview: View {
     let messages: [PairedChatMessage]
     let peerReadThrough: Int
+    let pinnedMessageID: String?
+    let onTogglePin: (PairedChatMessage) -> Void
     let onReply: (PairedChatMessage) -> Void
     let onForward: (PairedChatMessage) -> Void
     let onRecall: (PairedChatMessage) -> Void
@@ -132,7 +134,8 @@ struct TinodeConversationPreview: View {
         .padding(.horizontal, 17)
         .padding(.vertical, 8)
         .contextMenu {
-            ChatMessageMenu(message: message, onReply: onReply, onForward: onForward,
+            ChatMessageMenu(message: message, isPinned: pinnedMessageID == message.displayID,
+                            onTogglePin: onTogglePin, onReply: onReply, onForward: onForward,
                             onRecall: canRecall(message) ? onRecall : nil, onDelete: onDelete)
         }
         .frame(minHeight: 36)
