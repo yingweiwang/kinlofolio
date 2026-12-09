@@ -26,6 +26,50 @@ final class KinlofolioUITests: XCTestCase {
         }
     }
 
+    func testLocalEntitiesAndFamilyMembershipSurviveRelaunch() {
+        let app = launch(arguments: ["-KFTab", "entities"])
+        let suffix = UUID().uuidString.prefix(6)
+        let person = "Test person \(suffix)"
+        let family = "Test family \(suffix)"
+        let add = app.buttons["Add entity"]
+        XCTAssertTrue(add.waitForExistence(timeout: 20))
+        add.tap()
+        app.buttons["Add person"].tap()
+        let name = app.textFields["Name"]
+        name.tap()
+        name.typeText(person)
+        let birthAccuracy = app.switches["Date of birth accurate"]
+        XCTAssertEqual(birthAccuracy.value as? String, "1")
+        birthAccuracy.tap()
+        app.navigationBars.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts[person].waitForExistence(timeout: 10))
+        add.tap()
+        app.buttons["Add family"].tap()
+        let familyName = app.textFields["Family name"]
+        familyName.tap()
+        familyName.typeText(family)
+        app.navigationBars.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts[family].waitForExistence(timeout: 10))
+        add.tap()
+        app.buttons["Add person to family"].tap()
+        app.buttons["Family, Choose a family"].tap()
+        app.buttons.matching(identifier: family).firstMatch.tap()
+        app.buttons["Person, Choose a person"].tap()
+        app.buttons[person].tap()
+        app.navigationBars.buttons["Save"].tap()
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts[person].waitForExistence(timeout: 15))
+        app.staticTexts[person].tap()
+        XCTAssertEqual(app.switches["Date of birth accurate"].value as? String, "0")
+        app.navigationBars.buttons["Cancel"].tap()
+        app.buttons["Families"].tap()
+        app.staticTexts[family].tap()
+        let member = app.switches[person]
+        for _ in 0..<4 where !member.isHittable { app.swipeUp() }
+        XCTAssertEqual(member.value as? String, "1")
+    }
+
     func testMemoriesGrid() {
         let app = launch(arguments: ["-KFTab", "memories"])
         let grid = app.descendants(matching: .any)["memories.grid"].waitForExistence(timeout: 20)

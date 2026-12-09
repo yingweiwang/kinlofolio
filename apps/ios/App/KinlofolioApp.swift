@@ -75,32 +75,7 @@ private struct PrototypeHome: View {
             .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right.fill") }
             .tag(Tab.chats)
 
-            NavigationStack {
-                List {
-                    Section("Libraries") {
-                        ForEach(SampleGroups.all) { entity in
-                            Button {
-                                selectedGroup = entity.id
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Label(entity.name, systemImage: entity.id == "personal" ? "person.crop.circle" : "person.2")
-                                        Text(entity.audience).font(.subheadline).foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if selectedGroup == entity.id {
-                                        Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
-                                    }
-                                }
-                                .foregroundStyle(.primary)
-                            }
-                            .accessibilityAddTraits(selectedGroup == entity.id ? .isSelected : [])
-                        }
-                    }
-                }
-                .navigationTitle("Entities")
-                .toolbar { AppSettingsToolbar(open: openSettings) }
-            }
+            EntitiesTab(openSettings: openSettings)
             .tabItem { Label("Entities", systemImage: "person.2.crop.square.stack.fill") }
             .tag(Tab.entities)
 

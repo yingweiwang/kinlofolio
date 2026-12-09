@@ -8,6 +8,7 @@
 /* Begin PBXBuildFile section */
 		B10000000000000000000001 /* KinlofolioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* KinlofolioApp.swift */; };
 		B10000000000000000000002 /* LibraryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* LibraryModel.swift */; };
+		AFD43AB44A324707AD22F14A /* EntitiesTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91F0C400CE5F456F88448AE9 /* EntitiesTab.swift */; };
 		B10000000000000000000003 /* SampleLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000003 /* SampleLibrary.swift */; };
 		B10000000000000000000004 /* SyntheticPNG.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* SyntheticPNG.swift */; };
 		B10000000000000000000005 /* MemoriesTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000005 /* MemoriesTab.swift */; };
@@ -55,6 +56,7 @@
 /* Begin PBXFileReference section */
 		F10000000000000000000001 /* KinlofolioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KinlofolioApp.swift; sourceTree = "<group>"; };
 		F10000000000000000000002 /* LibraryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryModel.swift; sourceTree = "<group>"; };
+		91F0C400CE5F456F88448AE9 /* EntitiesTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntitiesTab.swift; sourceTree = "<group>"; };
 		F10000000000000000000003 /* SampleLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleLibrary.swift; sourceTree = "<group>"; };
 		F10000000000000000000004 /* SyntheticPNG.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticPNG.swift; sourceTree = "<group>"; };
 		F10000000000000000000005 /* MemoriesTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoriesTab.swift; sourceTree = "<group>"; };
@@ -164,6 +166,7 @@
 			children = (
 				F10000000000000000000001 /* KinlofolioApp.swift */,
 				F10000000000000000000002 /* LibraryModel.swift */,
+				91F0C400CE5F456F88448AE9 /* EntitiesTab.swift */,
 				F10000000000000000000003 /* SampleLibrary.swift */,
 				F10000000000000000000004 /* SyntheticPNG.swift */,
 				F10000000000000000000005 /* MemoriesTab.swift */,
@@ -294,6 +297,7 @@
 			files = (
 				B10000000000000000000001 /* KinlofolioApp.swift in Sources */,
 				B10000000000000000000002 /* LibraryModel.swift in Sources */,
+				AFD43AB44A324707AD22F14A /* EntitiesTab.swift in Sources */,
 				B10000000000000000000003 /* SampleLibrary.swift in Sources */,
 				B10000000000000000000004 /* SyntheticPNG.swift in Sources */,
 				B10000000000000000000005 /* MemoriesTab.swift in Sources */,

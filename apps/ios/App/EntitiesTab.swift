@@ -1,0 +1,425 @@
+import SwiftUI
+
+private struct EntityDate: Codable {
+    var value: Date?
+    var accurate = true
+}
+
+private struct PersonRecord: Codable, Identifiable {
+    enum Status: String, Codable, CaseIterable { case live = "Live", passedAway = "Passed away" }
+
+    var id = UUID()
+    var name = ""
+    var otherName = ""
+    var status: Status = .live
+    var gender = ""
+    var birth = EntityDate()
+    var death = EntityDate()
+    var bio = ""
+    var alias = ""
+}
+
+private struct FamilyRecord: Codable, Identifiable {
+    enum Status: String, Codable, CaseIterable { case exists = "Exists", noLongerExists = "No longer exists" }
+
+    var id = UUID()
+    var name = ""
+    var otherName = ""
+    var status: Status = .exists
+    var creation = EntityDate()
+    var disappearance = EntityDate()
+    var history = ""
+    var alias = ""
+}
+
+private struct FamilyMembership: Codable, Hashable {
+    let personID: UUID
+    let familyID: UUID
+}
+
+private struct EntityRecords: Codable {
+    var people: [PersonRecord] = []
+    var families: [FamilyRecord] = []
+    var memberships: Set<FamilyMembership> = []
+}
+
+@MainActor
+private final class EntityStore: ObservableObject {
+    @Published private(set) var records = EntityRecords()
+    @Published private(set) var loadError: String?
+    private var file: URL?
+
+    init() {
+        do {
+            let support = try FileManager.default.url(for: .applicationSupportDirectory,
+                                                      in: .userDomainMask, appropriateFor: nil, create: true)
+            let url = support.appendingPathComponent("Kinlofolio/Entities.json")
+            file = url
+            if FileManager.default.fileExists(atPath: url.path) {
+                records = try JSONDecoder().decode(EntityRecords.self, from: Data(contentsOf: url))
+            }
+        } catch {
+            loadError = error.localizedDescription
+        }
+    }
+
+    func save(_ person: PersonRecord) throws {
+        try update { records in
+            if let index = records.people.firstIndex(where: { $0.id == person.id }) {
+                records.people[index] = person
+            } else {
+                records.people.append(person)
+            }
+        }
+    }
+
+    func save(_ family: FamilyRecord, people: Set<UUID>) throws {
+        try update { records in
+            if let index = records.families.firstIndex(where: { $0.id == family.id }) {
+                records.families[index] = family
+            } else {
+                records.families.append(family)
+            }
+            records.memberships = records.memberships.filter { $0.familyID != family.id }
+            for person in records.people where people.contains(person.id) {
+                records.memberships.insert(.init(personID: person.id, familyID: family.id))
+            }
+        }
+    }
+
+    func add(person: UUID, to family: UUID) throws {
+        guard records.people.contains(where: { $0.id == person }),
+              records.families.contains(where: { $0.id == family }) else { return }
+        try update { $0.memberships.insert(.init(personID: person, familyID: family)) }
+    }
+
+    private func update(_ edit: (inout EntityRecords) -> Void) throws {
+        guard loadError == nil, let file else { throw CocoaError(.fileWriteUnknown) }
+        var next = records
+        edit(&next)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(next).write(to: file, options: [.atomic])
+        records = next
+    }
+}
+
+struct EntitiesTab: View {
+    private enum Category: String, CaseIterable { case people = "People", families = "Families" }
+
+    private enum Editor: Identifiable {
+        case person(PersonRecord), family(FamilyRecord), membership
+
+        var id: String {
+            switch self {
+            case .person(let person): return person.id.uuidString
+            case .family(let family): return family.id.uuidString
+            case .membership: return "membership"
+            }
+        }
+    }
+
+    let openSettings: () -> Void
+    @StateObject private var store = EntityStore()
+    @State private var category: Category = .people
+    @State private var editor: Editor?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker("Entity type", selection: $category) {
+                    ForEach(Category.allCases, id: \.self) { option in
+                        Text(option.rawValue).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+
+                if let error = store.loadError {
+                    ContentUnavailableView("Couldn’t load entities", systemImage: "exclamationmark.circle",
+                                           description: Text(error))
+                } else if category == .people {
+                    peopleList
+                } else {
+                    familiesList
+                }
+            }
+            .navigationTitle("Entities")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Add person", systemImage: "person.badge.plus") { editor = .person(PersonRecord()) }
+                        Button("Add family", systemImage: "person.2.badge.plus") { editor = .family(FamilyRecord()) }
+                        Button("Add person to family", systemImage: "link.badge.plus") { editor = .membership }
+                            .disabled(store.records.people.isEmpty || store.records.families.isEmpty)
+                    } label: {
+                        Label("Add entity", systemImage: "plus")
+                    }
+                    .disabled(store.loadError != nil)
+                }
+                AppSettingsToolbar(open: openSettings)
+            }
+            .sheet(item: $editor) { editor in
+                switch editor {
+                case .person(let record):
+                    PersonEditor(record: record, isNew: !store.records.people.contains { $0.id == record.id }) {
+                        try store.save($0)
+                        category = .people
+                    }
+                case .family(let record):
+                    let members = store.records.memberships.filter { $0.familyID == record.id }
+                    FamilyEditor(record: record, members: Set(members.map(\.personID)), people: sortedPeople,
+                                 isNew: !store.records.families.contains { $0.id == record.id }) { family, people in
+                        try store.save(family, people: people)
+                        category = .families
+                    }
+                case .membership:
+                    MembershipEditor(people: sortedPeople, families: sortedFamilies, existing: store.records.memberships) {
+                        try store.add(person: $0, to: $1)
+                        category = .families
+                    }
+                }
+            }
+        }
+    }
+
+    private var sortedPeople: [PersonRecord] {
+        store.records.people.sorted {
+            entityOrder($0.birth.value, $1.birth.value, $0.name, $1.name, $0.id, $1.id)
+        }
+    }
+
+    private var sortedFamilies: [FamilyRecord] {
+        store.records.families.sorted {
+            entityOrder($0.creation.value, $1.creation.value, $0.name, $1.name, $0.id, $1.id)
+        }
+    }
+
+    private var peopleList: some View {
+        List(sortedPeople) { person in
+            Button { editor = .person(person) } label: {
+                entityRow(person.name, icon: "person.crop.circle", date: person.birth)
+            }
+            .buttonStyle(.plain)
+        }
+        .overlay {
+            if sortedPeople.isEmpty { ContentUnavailableView("No people", systemImage: "person.crop.circle") }
+        }
+    }
+
+    private var familiesList: some View {
+        List(sortedFamilies) { family in
+            Button { editor = .family(family) } label: {
+                entityRow(family.name, icon: "person.2", date: family.creation)
+            }
+            .buttonStyle(.plain)
+        }
+        .overlay {
+            if sortedFamilies.isEmpty { ContentUnavailableView("No families", systemImage: "person.2") }
+        }
+    }
+
+    private func entityRow(_ name: String, icon: String, date: EntityDate) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            Text(name)
+            Spacer()
+            if let value = date.value {
+                Text((date.accurate ? "" : "≈ ") + entityDateFormat.format(value))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+private func entityOrder(_ firstDate: Date?, _ secondDate: Date?, _ firstName: String,
+                         _ secondName: String, _ firstID: UUID, _ secondID: UUID) -> Bool {
+    if firstDate != secondDate { return (firstDate ?? .distantPast) > (secondDate ?? .distantPast) }
+    let order = firstName.localizedStandardCompare(secondName)
+    return order == .orderedSame ? firstID.uuidString < secondID.uuidString : order == .orderedAscending
+}
+
+private let entityTimeZone = TimeZone(secondsFromGMT: 0)!
+private let entityCalendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = entityTimeZone
+    return calendar
+}()
+private let entityDateFormat = Date.FormatStyle(date: .abbreviated, time: .omitted,
+                                                calendar: entityCalendar, timeZone: entityTimeZone)
+
+private struct EntityDateFields: View {
+    let title: String
+    @Binding var date: EntityDate
+
+    var body: some View {
+        Section(title) {
+            Toggle("Set date", isOn: Binding(
+                get: { date.value != nil },
+                set: { date.value = $0 ? entityCalendar.startOfDay(for: Date()) : nil }
+            ))
+            if date.value != nil {
+                DatePicker(title, selection: Binding(
+                    get: { date.value ?? entityCalendar.startOfDay(for: Date()) },
+                    set: { date.value = entityCalendar.startOfDay(for: $0) }
+                ), displayedComponents: .date)
+                .environment(\.calendar, entityCalendar)
+                .environment(\.timeZone, entityTimeZone)
+            }
+            Toggle("Accurate", isOn: $date.accurate)
+                .accessibilityLabel("\(title) accurate")
+        }
+    }
+}
+
+private struct PersonEditor: View {
+    @State var record: PersonRecord
+    let isNew: Bool
+    let save: (PersonRecord) throws -> Void
+
+    var body: some View {
+        EntityEditor(title: isNew ? "Add person" : "Edit person",
+                     canSave: !record.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+            record.name = record.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            try save(record)
+        } content: {
+            Section("Person") {
+                TextField("Name", text: $record.name)
+                TextField("Name in another language", text: $record.otherName)
+                TextField("Alias", text: $record.alias)
+                Picker("Status", selection: $record.status) {
+                    ForEach(PersonRecord.Status.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                TextField("Gender", text: $record.gender)
+            }
+            EntityDateFields(title: "Date of birth", date: $record.birth)
+            EntityDateFields(title: "Date of death", date: $record.death)
+            Section("Bio") {
+                TextField("Bio", text: $record.bio, axis: .vertical).lineLimit(3...8)
+            }
+            EntityIdentifier(id: record.id)
+        }
+    }
+}
+
+private struct FamilyEditor: View {
+    @State var record: FamilyRecord
+    @State var members: Set<UUID>
+    let people: [PersonRecord]
+    let isNew: Bool
+    let save: (FamilyRecord, Set<UUID>) throws -> Void
+
+    var body: some View {
+        EntityEditor(title: isNew ? "Add family" : "Edit family",
+                     canSave: !record.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+            record.name = record.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            try save(record, members)
+        } content: {
+            Section("Family") {
+                TextField("Family name", text: $record.name)
+                TextField("Family name in another language", text: $record.otherName)
+                TextField("Alias", text: $record.alias)
+                Picker("Status", selection: $record.status) {
+                    ForEach(FamilyRecord.Status.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+            }
+            EntityDateFields(title: "Date created", date: $record.creation)
+            EntityDateFields(title: "Date vanished", date: $record.disappearance)
+            Section("History") {
+                TextField("History", text: $record.history, axis: .vertical).lineLimit(3...8)
+            }
+            Section("Members") {
+                if people.isEmpty { Text("No people yet").foregroundStyle(.secondary) }
+                ForEach(people) { person in
+                    Toggle(person.name, isOn: Binding(
+                        get: { members.contains(person.id) },
+                        set: { included in
+                            if included { members.insert(person.id) }
+                            else { members.remove(person.id) }
+                        }
+                    ))
+                }
+            }
+            EntityIdentifier(id: record.id)
+        }
+    }
+}
+
+private struct MembershipEditor: View {
+    let people: [PersonRecord]
+    let families: [FamilyRecord]
+    let existing: Set<FamilyMembership>
+    let save: (UUID, UUID) throws -> Void
+    @State private var person: UUID?
+    @State private var family: UUID?
+
+    private var available: [PersonRecord] {
+        guard let family else { return [] }
+        return people.filter { !existing.contains(.init(personID: $0.id, familyID: family)) }
+    }
+
+    var body: some View {
+        EntityEditor(title: "Add person to family", canSave: person != nil && family != nil) {
+            if let person, let family { try save(person, family) }
+        } content: {
+            Picker("Family", selection: $family) {
+                Text("Choose a family").tag(nil as UUID?)
+                ForEach(families) { Text($0.name).tag(Optional($0.id)) }
+            }
+            Picker("Person", selection: $person) {
+                Text("Choose a person").tag(nil as UUID?)
+                ForEach(available) { Text($0.name).tag(Optional($0.id)) }
+            }
+            .disabled(family == nil || available.isEmpty)
+            if family != nil && available.isEmpty {
+                Text("Everyone is already in this family.").foregroundStyle(.secondary)
+            }
+        }
+        .onChange(of: family) { _, _ in person = nil }
+    }
+}
+
+private struct EntityIdentifier: View {
+    let id: UUID
+
+    var body: some View {
+        Section("ID") {
+            Text(id.uuidString).font(.footnote.monospaced()).textSelection(.enabled)
+        }
+    }
+}
+
+private struct EntityEditor<Content: View>: View {
+    let title: String
+    let canSave: Bool
+    let save: () throws -> Void
+    @ViewBuilder let content: () -> Content
+    @Environment(\.dismiss) private var dismiss
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                content()
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        do {
+                            try save()
+                            dismiss()
+                        } catch {
+                            self.error = error.localizedDescription
+                        }
+                    }
+                    .disabled(!canSave)
+                }
+            }
+        }
+    }
+}
