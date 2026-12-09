@@ -1,6 +1,6 @@
 --- a/Tinodios/KinlofolioHost.swift
 +++ b/Tinodios/KinlofolioHost.swift
-@@ -3,7 +2,0 @@
+@@ -4,7 +3,0 @@
 -
 -@main
 -struct KinlofolioApp: App {
@@ -8,24 +8,32 @@
 -        WindowGroup { PrototypeHome() }
 -    }
 -}
-@@ -50 +43 @@
+@@ -42 +35 @@
 -private struct PrototypeHome: View {
 +struct PrototypeHome: View {
-@@ -89,3 +82,14 @@
+@@ -70,4 +63,21 @@
 -            NavigationStack {
 -                PairedChatsView(serverAllowed: mode != 2, active: selectedTab == .chats)
--                .navigationTitle("Chats")
+-                    .navigationTitle("Chats")
+-                    .toolbar { AppSettingsToolbar(open: openSettings) }
 +            Group {
 +                if PreviewLaunch.flag("KFStandardTinodeTest") {
 +                    VStack(spacing: 0) {
-+                        Text("Standard Tinode test · Messages are not end-to-end encrypted")
-+                            .font(.footnote)
-+                            .padding(8)
++                        HStack {
++                            Text("Standard Tinode test · Messages are not end-to-end encrypted")
++                                .font(.footnote)
++                            Spacer()
++                            Button("Settings", systemImage: "gearshape", action: openSettings)
++                                .labelStyle(.iconOnly)
++                                .accessibilityIdentifier("app.settings")
++                        }
++                        .padding(8)
 +                        EmbeddedTinodeView()
 +                    }
 +                } else {
 +                    NavigationStack {
 +                        PairedChatsView(serverAllowed: mode != 2, active: selectedTab == .chats)
 +                            .navigationTitle("Chats")
++                            .toolbar { AppSettingsToolbar(open: openSettings) }
 +                    }
 +                }

@@ -6,8 +6,24 @@ final class KinlofolioUITests: XCTestCase {
         let app = launch(arguments: ["-KFTab", "chats"])
         XCTAssertTrue(app.staticTexts["Notes"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Invitations"].exists)
-        app.tabBars.buttons["Settings"].tap()
+        app.buttons["app.settings"].tap()
         XCTAssertTrue(app.buttons["Show my QR code"].waitForExistence(timeout: 10))
+    }
+
+    func testSettingsGearIsAvailableOnEveryTab() {
+        let app = launch(arguments: ["-KFTab", "chats"])
+        let tabs = app.tabBars.buttons
+        let labels = ["Chats", "Entities", "Timeline", "Memories", "Documents"]
+        XCTAssertTrue(tabs["Chats"].waitForExistence(timeout: 20))
+        XCTAssertEqual(tabs.allElementsBoundByIndex.map(\.label), labels)
+        for label in labels {
+            tabs[label].tap()
+            let settings = app.buttons["app.settings"]
+            XCTAssertTrue(settings.waitForExistence(timeout: 10), label)
+            settings.tap()
+            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), label)
+            app.navigationBars["Settings"].buttons["Done"].tap()
+        }
     }
 
     func testMemoriesGrid() {

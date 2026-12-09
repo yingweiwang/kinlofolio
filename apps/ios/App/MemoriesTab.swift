@@ -8,6 +8,7 @@ import KinlofolioLibrary
 struct MemoriesTab: View {
     @ObservedObject var library: GroupLibrary
     @Binding var groupID: String
+    let openSettings: () -> Void
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var browse: MemoryBrowse? = .all
@@ -360,6 +361,7 @@ struct MemoriesTab: View {
                 if !multiSelect { picked.removeAll() }
             }
         }
+        AppSettingsToolbar(open: openSettings)
         if multiSelect && !picked.isEmpty {
             ToolbarItemGroup(placement: .bottomBar) {
                 Button("Tag") { showTagSheet = true }

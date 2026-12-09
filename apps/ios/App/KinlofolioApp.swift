@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import KinlofolioCatalog
 
 @main
 struct KinlofolioApp: App {
@@ -36,23 +37,27 @@ enum PreviewLaunch {
         }
     }
 
-    static var tabIndex: Int {
-        switch tab {
-        case "chats", "chat": return 1
-        case "memories", "photos", "memory": return 2
-        case "documents", "docs", "document": return 3
-        case "settings": return 4
-        default: return 0
-        }
-    }
 }
 
 private struct PrototypeHome: View {
-    private enum Tab: Int { case home, chats, memories, documents, settings }
+    private enum Tab: String {
+        case chats, entities, timeline, memories, documents
+
+        init(launch: String?) {
+            switch launch {
+            case "chat", "settings": self = .chats
+            case "home": self = .entities
+            case "photos", "memory": self = .memories
+            case "docs", "document": self = .documents
+            default: self = launch.flatMap(Tab.init(rawValue:)) ?? .chats
+            }
+        }
+    }
 
     @StateObject private var libraries = LibraryHost()
-    @State private var selectedTab = Tab(rawValue: PreviewLaunch.tabIndex) ?? .home
+    @State private var selectedTab = Tab(launch: PreviewLaunch.tab)
     @State private var selectedGroup = "personal"
+    @State private var showingSettings = PreviewLaunch.tab == "settings"
     @AppStorage("transport.mode") private var mode = 0
     @AppStorage("transport.lan") private var lan = true
     @AppStorage("transport.peerWiFi") private var peerWiFi = true
@@ -63,44 +68,62 @@ private struct PrototypeHome: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             NavigationStack {
-                List {
-                    Section {
-                        Label("Development preview", systemImage: "hammer")
-                        Text("Chats connects you to your paired device.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    Section("Group") {
-                        Picker("Audience", selection: $selectedGroup) {
-                            ForEach(SampleGroups.all) { group in Text(group.name).tag(group.id) }
-                        }
-                        Label(group.audience, systemImage: "person.2")
-                    }
-                    Section("Your digital home") {
-                        Label("Conversations", systemImage: "bubble.left.and.bubble.right")
-                        Label("Memories", systemImage: "photo.on.rectangle")
-                        Label("Documents", systemImage: "doc")
-                    }
-                }
-                .navigationTitle("Kinlofolio")
+                PairedChatsView(serverAllowed: mode != 2, active: selectedTab == .chats)
+                    .navigationTitle("Chats")
+                    .toolbar { AppSettingsToolbar(open: openSettings) }
             }
-            .tabItem { Label("Home", systemImage: "house") }
-            .tag(Tab.home)
+            .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right.fill") }
+            .tag(Tab.chats)
 
             NavigationStack {
-                PairedChatsView(serverAllowed: mode != 2, active: selectedTab == .chats)
-                .navigationTitle("Chats")
+                List {
+                    Section("Libraries") {
+                        ForEach(SampleGroups.all) { entity in
+                            Button {
+                                selectedGroup = entity.id
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Label(entity.name, systemImage: entity.id == "personal" ? "person.crop.circle" : "person.2")
+                                        Text(entity.audience).font(.subheadline).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if selectedGroup == entity.id {
+                                        Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                                    }
+                                }
+                                .foregroundStyle(.primary)
+                            }
+                            .accessibilityAddTraits(selectedGroup == entity.id ? .isSelected : [])
+                        }
+                    }
+                }
+                .navigationTitle("Entities")
+                .toolbar { AppSettingsToolbar(open: openSettings) }
             }
-            .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right") }
-            .tag(Tab.chats)
-            MemoriesTab(library: libraries.library(for: group), groupID: $selectedGroup)
-                .id("memories-\(selectedGroup)")
-                .tabItem { Label("Memories", systemImage: "photo.on.rectangle") }
-                .tag(Tab.memories)
-            DocumentsTab(library: libraries.library(for: group), groupID: $selectedGroup)
-                .id("documents-\(selectedGroup)")
-                .tabItem { Label("Documents", systemImage: "doc") }
-                .tag(Tab.documents)
+            .tabItem { Label("Entities", systemImage: "person.2.crop.square.stack.fill") }
+            .tag(Tab.entities)
 
+            NavigationStack {
+                LibraryTimelineView(library: libraries.library(for: group))
+                    .id(group.id)
+                    .navigationTitle("Timeline")
+                    .toolbar { AppSettingsToolbar(open: openSettings) }
+            }
+            .tabItem { Label("Timeline", systemImage: "calendar.badge.clock") }
+            .tag(Tab.timeline)
+
+            MemoriesTab(library: libraries.library(for: group), groupID: $selectedGroup, openSettings: openSettings)
+                .id("memories-\(selectedGroup)")
+                .tabItem { Label("Memories", systemImage: "photo.on.rectangle.angled") }
+                .tag(Tab.memories)
+
+            DocumentsTab(library: libraries.library(for: group), groupID: $selectedGroup, openSettings: openSettings)
+                .id("documents-\(selectedGroup)")
+                .tabItem { Label("Documents", systemImage: "doc.on.doc.fill") }
+                .tag(Tab.documents)
+        }
+        .sheet(isPresented: $showingSettings) {
             NavigationStack {
                 Form {
                     AccountSettings(serverAllowed: mode != 2)
@@ -122,10 +145,17 @@ private struct PrototypeHome: View {
                     }
                 }
                 .navigationTitle("Settings")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingSettings = false }
+                    }
+                }
             }
-            .tabItem { Label("Settings", systemImage: "gearshape") }
-            .tag(Tab.settings)
         }
+    }
+
+    private func openSettings() {
+        showingSettings = true
     }
 
     private var permittedPaths: [String] {
@@ -136,6 +166,63 @@ private struct PrototypeHome: View {
         let policy = RoutingPolicy(mode: mode == 1 ? .serverOnly : mode == 2 ? .nearbyOnly : .automatic,
                                    enabledNearby: enabled)
         return policy.permitted(available: Set(Transport.allCases)).map(\.rawValue).sorted()
+    }
+}
+
+struct AppSettingsToolbar: ToolbarContent {
+    let open: () -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("Settings", systemImage: "gearshape", action: open)
+                .labelStyle(.iconOnly)
+                .accessibilityIdentifier("app.settings")
+        }
+    }
+}
+
+private struct LibraryTimelineView: View {
+    @ObservedObject var library: GroupLibrary
+    @State private var items: [ItemSummary] = []
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            Section(library.group.name) {
+                if let error {
+                    Text(error).foregroundStyle(.secondary)
+                } else if items.isEmpty {
+                    ContentUnavailableView("No items", systemImage: "calendar")
+                }
+                ForEach(items) { item in
+                    NavigationLink {
+                        if item.kind == .photo {
+                            PhotoBrowser(library: library, itemID: item.id, audience: library.group.audience, showsClose: false) {}
+                        } else {
+                            DocumentDetailView(library: library, itemID: item.id, audience: library.group.audience)
+                        }
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.title ?? item.caption ?? item.filename ?? (item.kind == .photo ? "Photo" : "Document"))
+                                Text(item.dateText).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: item.kind == .photo ? "photo" : "doc")
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: library.revision) {
+            do {
+                items = try library.timelineItems()
+                error = nil
+            } catch {
+                items = []
+                self.error = error.localizedDescription
+            }
+        }
     }
 }
 

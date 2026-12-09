@@ -10,6 +10,7 @@ import KinlofolioLibrary
 struct DocumentsTab: View {
     @ObservedObject var library: GroupLibrary
     @Binding var groupID: String
+    let openSettings: () -> Void
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var browse: DocumentBrowse? = .all
@@ -176,6 +177,7 @@ struct DocumentsTab: View {
                     if !multiSelect { picked.removeAll() }
                 }
             }
+            AppSettingsToolbar(open: openSettings)
             if multiSelect && !picked.isEmpty {
                 ToolbarItemGroup(placement: .bottomBar) {
                     Button("Tag") { showTagSheet = true }

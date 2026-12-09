@@ -235,6 +235,11 @@ final class GroupLibrary: ObservableObject {
         }
     }
 
+    func timelineItems() throws -> [ItemSummary] {
+        guard let catalog else { return [] }
+        return try catalog.search(LibraryQuery(kinds: [.photo, .document, .scan], sort: .dateDescending, limit: 500))
+    }
+
     func detail(_ id: UUID) -> ItemDetail? {
         try? catalog?.detail(id)
     }
