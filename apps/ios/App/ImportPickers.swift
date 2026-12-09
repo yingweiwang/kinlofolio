@@ -129,8 +129,9 @@ struct CameraCapture: UIViewControllerRepresentable {
         }
 
         nonisolated func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            let data = (info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.92)
             MainActor.assumeIsolated {
-                if let data = (info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.92) {
+                if let data {
                     self.onPhoto(data)
                 } else {
                     self.onCancel()
