@@ -366,6 +366,7 @@ extension Catalog {
         clauses.append("item.group_id = ?")
         bindings.append(.text(groupID.storageString))
         clauses.append(query.deletedOnly ? "item.visible = 0" : "item.visible = 1")
+        clauses.append("NOT COALESCE((" + Self.bundledSamplePhotoPredicate + "), 0)")
         if !query.kinds.isEmpty {
             clauses.append("item.kind IN (\(Array(repeating: "?", count: query.kinds.count).joined(separator: ",")))")
             bindings.append(contentsOf: query.kinds.map { .text($0.rawValue) })

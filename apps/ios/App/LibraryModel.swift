@@ -163,7 +163,13 @@ final class GroupLibrary: ObservableObject {
         let opened: Catalog
         do {
             opened = try Catalog(directory: directory, groupID: group.catalogID, deviceID: deviceID)
-            try SampleLibrary.seedIfNeeded(opened, group: group)
+            try opened.retireBundledSamplePhotos()
+            try SampleLibrary.seedDocumentsIfNeeded(opened, group: group)
+            #if DEBUG
+            if group.id == "personal", PreviewLaunch.flag("KFSeedPhotoFixtures") {
+                try SampleLibrary.seedTestPhotosIfNeeded(opened)
+            }
+            #endif
         } catch {
             catalog = nil
             errorMessage = error.localizedDescription

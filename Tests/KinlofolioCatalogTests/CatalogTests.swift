@@ -95,6 +95,34 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(reset.effectiveDate, fileDate)
     }
 
+    func testRetiringBundledSamplesPreservesImportedPhotos() throws {
+        let catalog = try makeCatalog()
+        defer { remove(catalog) }
+
+        func photo(_ name: String, source: ItemSource, reference: String) throws -> UUID {
+            let result = try catalog.importOriginal(ImportRequest(
+                original: Data(name.utf8), mime: "image/png", filename: "sample-0.png",
+                kind: .photo, source: source, sourceRef: reference
+            ))
+            guard case .imported(let id) = result else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return id
+        }
+
+        let liveSample = try photo("Generated one", source: .synthetic, reference: "sample-v3-0")
+        let deletedSample = try photo("Generated two", source: .synthetic, reference: "sample-v3-1")
+        let imported = try photo("Imported photo", source: .files, reference: "sample-v3-0")
+        let unrelated = try photo("Other synthetic photo", source: .synthetic, reference: "sample-v3-2-copy")
+        try catalog.tombstone(itemIDs: [deletedSample])
+        try catalog.retireBundledSamplePhotos()
+        try catalog.retireBundledSamplePhotos()
+
+        XCTAssertEqual(try catalog.detail(liveSample)?.summary.visible, false)
+        XCTAssertEqual(Set(try catalog.search(LibraryQuery(kinds: [.photo])).map(\.id)), [imported, unrelated])
+        XCTAssertTrue(try catalog.search(LibraryQuery(kinds: [.photo], deletedOnly: true)).isEmpty)
+    }
+
     func testAlbumsPlacesFoldersVersionsOCRAndTrash() throws {
         let catalog = try makeCatalog()
         defer { remove(catalog) }

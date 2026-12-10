@@ -3,26 +3,7 @@ import KinlofolioCatalog
 import KinlofolioLibrary
 
 enum SampleLibrary {
-    static func seedIfNeeded(_ catalog: Catalog, group: PreviewGroup) throws {
-        let wanted = group.id == "personal" ? 60 : 12
-        if try catalog.count(LibraryQuery(kinds: [.photo])) < wanted {
-            let imported = try importSamplePhotos(catalog, limit: group.id == "personal" ? nil : 12)
-            if imported.count >= 3 {
-                _ = try catalog.addTag(named: "奶奶", kind: .person, to: Array(imported.prefix(8)))
-                _ = try catalog.addTag(named: "家庭", kind: .general, to: Array(imported.prefix(4)))
-                if try catalog.albums().isEmpty {
-                    let album = try catalog.createAlbum(name: group.name)
-                    try catalog.addToAlbum(album, items: Array(imported.prefix(12)))
-                }
-                if try catalog.places().isEmpty, let first = imported.first {
-                    let place = try catalog.createPlace(name: "北京", latitude: 39.9, longitude: 116.4)
-                    try catalog.assignPlace(place, items: [first])
-                }
-                if imported.count > 6 {
-                    try catalog.setFavorite(true, itemIDs: [imported[0], imported[6]])
-                }
-            }
-        }
+    static func seedDocumentsIfNeeded(_ catalog: Catalog, group: PreviewGroup) throws {
         guard try catalog.count(LibraryQuery(kinds: [.document, .scan])) == 0 else { return }
         let folder = try catalog.createFolder(name: "Household")
         let note = minimalPDF(title: "Household note for \(group.name)")
@@ -44,8 +25,15 @@ enum SampleLibrary {
         ))
     }
 
+    #if DEBUG
+    static func seedTestPhotosIfNeeded(_ catalog: Catalog) throws {
+        if try catalog.count(LibraryQuery(kinds: [.photo])) == 0 {
+            try importTestPhotos(catalog)
+        }
+    }
+
     /// Eighty-four synthetic photos, several on the same day, so a continuous grid fills every row.
-    private static func importSamplePhotos(_ catalog: Catalog, limit: Int?) throws -> [UUID] {
+    private static func importTestPhotos(_ catalog: Catalog) throws {
         let events: [(Int, Int, Int, String, String, UInt8, UInt8, UInt8, Int)] = [
             (2016, 11, 2, "kitchen", "home", 150, 118, 86, 6),
             (2012, 8, 9, "reunion", "family", 120, 96, 72, 8),
@@ -62,7 +50,6 @@ enum SampleLibrary {
             (2014, 10, 11, "market", "travel", 200, 120, 60, 6),
             (2006, 2, 14, "lanterns", "family", 210, 80, 70, 5)
         ]
-        var imported: [UUID] = []
         var index = 0
         for event in events {
             for shot in 0..<event.8 {
@@ -76,20 +63,18 @@ enum SampleLibrary {
                     mark: title
                 )
                 let derivatives = ImageDerivatives.make(from: png)
-                let result = try catalog.importOriginal(ImportRequest(
+                _ = try catalog.importOriginal(ImportRequest(
                     original: png, mime: "image/png", filename: "sample-\(index).png", kind: .photo, source: .synthetic,
-                    sourceRef: "sample-v3-\(index)",
+                    sourceRef: "ui-test-photo-\(index)",
                     thumbnail: derivatives.thumbnail, screen: derivatives.screen,
                     metadata: ImportMetadata(captured: date, title: title, caption: title),
                     tags: [(name: event.4, kind: .general)]
                 ))
-                if case .imported(let id) = result { imported.append(id) }
                 index += 1
-                if let limit, index >= limit { return imported }
             }
         }
-        return imported
     }
+    #endif
 
     private static func minimalPDF(title: String) -> Data {
         let escaped = title.replacingOccurrences(of: "(", with: "[").replacingOccurrences(of: ")", with: "]")

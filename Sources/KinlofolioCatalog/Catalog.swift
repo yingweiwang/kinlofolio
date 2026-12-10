@@ -232,6 +232,20 @@ public final class Catalog {
         }
     }
 
+    static let bundledSamplePhotoPredicate = """
+        item.kind = 'photo' AND item.source = 'synthetic'
+        AND item.source_ref GLOB 'sample-v3-[0-9]*'
+        AND substr(item.source_ref, 11) NOT GLOB '*[^0-9]*'
+        """
+
+    public func retireBundledSamplePhotos() throws {
+        let ids = try itemIDs(
+            "SELECT item.id FROM item WHERE item.group_id = ? AND item.visible = 1 AND " + Self.bundledSamplePhotoPredicate,
+            [.text(groupID.storageString)]
+        )
+        if !ids.isEmpty { try tombstone(itemIDs: ids) }
+    }
+
     public func tombstone(itemIDs: [UUID]) throws {
         let batch = UUID()
         try db.transaction {

@@ -162,7 +162,7 @@ final class KinlofolioUITests: XCTestCase {
     }
 
     func testMemoriesBatchInformationClosesSelection() {
-        let app = launch(arguments: ["-KFTab", "memories"])
+        let app = launch(arguments: ["-KFTab", "memories", "-KFSeedPhotoFixtures"])
         let photo = app.descendants(matching: .any).matching(identifier: "memory.photo").firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["Selected photo information"].exists)
@@ -185,7 +185,7 @@ final class KinlofolioUITests: XCTestCase {
     }
 
     func testBatchPhotoDeleteRequiresConfirmation() {
-        let app = launch(arguments: ["-KFTab", "memories"])
+        let app = launch(arguments: ["-KFTab", "memories", "-KFSeedPhotoFixtures"])
         let photos = app.descendants(matching: .any).matching(identifier: "memory.photo")
         XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 15))
         let selectedLabel = photos.firstMatch.label
@@ -207,7 +207,7 @@ final class KinlofolioUITests: XCTestCase {
     }
 
     func testMemoriesGrid() {
-        let app = launch(arguments: ["-KFTab", "memories"])
+        let app = launch(arguments: ["-KFTab", "memories", "-KFSeedPhotoFixtures"])
         let grid = app.descendants(matching: .any)["memories.grid"].waitForExistence(timeout: 20)
         let photo = app.descendants(matching: .any)["memory.photo"].waitForExistence(timeout: 10)
         XCTAssertTrue(grid)
@@ -215,7 +215,7 @@ final class KinlofolioUITests: XCTestCase {
     }
 
     func testOpenFirstPhoto() {
-        let app = launch(arguments: ["-KFTab", "memories", "-KFOpenFirst"])
+        let app = launch(arguments: ["-KFTab", "memories", "-KFOpenFirst", "-KFSeedPhotoFixtures"])
         let viewer = app.descendants(matching: .any)["photo.viewer"].waitForExistence(timeout: 20)
         XCTAssertTrue(viewer)
     }
