@@ -45,6 +45,8 @@ private struct EventRecord: Codable, Identifiable {
     var description = ""
     var alias = ""
 
+    var note: String?
+
     var title: String { alias.isEmpty ? description : alias }
 }
 
@@ -432,6 +434,9 @@ struct EventTimelineTab: View {
                                       edit: { editing = event }) {
                         EntityInformationDate(title: "Date", date: event.date)
                         Section("Event description") { Text(event.description) }
+                        if let note = event.note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Section("Note") { Text(note) }
+                        }
                         if !personIDs.isEmpty {
                             Section("People") {
                                 ForEach(people.filter { personIDs.contains($0.id) }) { person in
@@ -491,6 +496,8 @@ private struct EventEditor: View {
                      deletion: isNew ? nil : .init(title: "Delete event", action: delete)) {
             record.description = record.description.trimmingCharacters(in: .whitespacesAndNewlines)
             record.alias = record.alias.trimmingCharacters(in: .whitespacesAndNewlines)
+            let note = record.note?.trimmingCharacters(in: .whitespacesAndNewlines)
+            record.note = note?.isEmpty == false ? note : nil
             try save(record, familyIDs, personIDs)
         } content: {
             Section("Event") {
@@ -498,6 +505,11 @@ private struct EventEditor: View {
                     .lineLimit(3...8)
                     .accessibilityIdentifier("event.description")
                 TextField("Alias", text: $record.alias)
+            }
+            Section("Note") {
+                TextField("Note", text: Binding(get: { record.note ?? "" }, set: { record.note = $0 }), axis: .vertical)
+                    .lineLimit(3...8)
+                    .accessibilityIdentifier("event.note")
             }
             EntityDateFields(title: "Date", date: $record.date)
             Section {

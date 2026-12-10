@@ -106,10 +106,14 @@ final class KinlofolioUITests: XCTestCase {
         let alias = "Test event \(UUID().uuidString.prefix(6))"
         app.textFields["Alias"].tap()
         app.textFields["Alias"].typeText(alias)
+        let note = app.descendants(matching: .any)["event.note"]
+        note.tap()
+        note.typeText("Test event note")
         app.navigationBars.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts[alias].waitForExistence(timeout: 10))
         app.staticTexts[alias].tap()
         XCTAssertTrue(app.staticTexts["Test event description"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Test event note"].exists)
         app.buttons["Edit"].tap()
         let delete = app.buttons["Delete event"]
         for _ in 0..<5 where !delete.isHittable { app.swipeUp() }
