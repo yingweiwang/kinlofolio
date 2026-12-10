@@ -184,6 +184,28 @@ final class KinlofolioUITests: XCTestCase {
         XCTAssertFalse(done.exists)
     }
 
+    func testBatchPhotoDeleteRequiresConfirmation() {
+        let app = launch(arguments: ["-KFTab", "memories"])
+        let photos = app.descendants(matching: .any).matching(identifier: "memory.photo")
+        XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 15))
+        let selectedLabel = photos.firstMatch.label
+        app.buttons["Library options"].tap()
+        app.buttons["Select"].tap()
+        photos.firstMatch.tap()
+        app.buttons["Selected photo information"].tap()
+        let delete = app.buttons["Delete all selected"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 10))
+        delete.tap()
+        let confirmation = app.alerts["Delete all selected?"]
+        XCTAssertTrue(confirmation.exists)
+        confirmation.buttons["Cancel"].tap()
+        XCTAssertTrue(delete.exists)
+        delete.tap()
+        confirmation.buttons["Delete"].tap()
+        XCTAssertTrue(app.buttons["Library options"].waitForExistence(timeout: 10))
+        XCTAssertFalse(photos.matching(NSPredicate(format: "label == %@", selectedLabel)).firstMatch.exists)
+    }
+
     func testMemoriesGrid() {
         let app = launch(arguments: ["-KFTab", "memories"])
         let grid = app.descendants(matching: .any)["memories.grid"].waitForExistence(timeout: 20)

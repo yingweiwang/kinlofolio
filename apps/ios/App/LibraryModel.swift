@@ -254,7 +254,16 @@ final class GroupLibrary: ObservableObject {
         revision += 1
     }
 
-    func tombstone(_ items: [UUID]) { mutate { try $0.tombstone(itemIDs: items) } }
+    func moveToTrash(_ items: [UUID]) throws {
+        guard let catalog else { throw CocoaError(.fileWriteUnknown) }
+        try catalog.tombstone(itemIDs: items)
+        revision += 1
+    }
+
+    func tombstone(_ items: [UUID]) {
+        do { try moveToTrash(items) }
+        catch { errorMessage = error.localizedDescription }
+    }
     func restore(_ items: [UUID]) { mutate { try $0.restore(itemIDs: items) } }
     func createAlbum(name: String) { mutate { _ = try $0.createAlbum(name: name) } }
     func addToAlbum(_ album: UUID, items: [UUID]) { mutate { try $0.addToAlbum(album, items: items) } }
@@ -502,9 +511,12 @@ struct BatchPhotoInformation: View {
     @ObservedObject var library: GroupLibrary
     let itemIDs: [UUID]
     @State private var editing: MediaAssociation?
+    @State private var confirmingDeletion = false
+    @State private var deletionError: String?
 
     var body: some View {
         let details = itemIDs.compactMap { library.detail($0) }
+        let visibleIDs = details.filter { $0.summary.visible }.map { $0.summary.id }
         NavigationStack {
             Form {
                 LibraryItemTagSection(library: library, tagIDs: commonIDs(.audience, in: details), association: .audience) {
@@ -513,10 +525,35 @@ struct BatchPhotoInformation: View {
                 LibraryItemTagSection(library: library, tagIDs: commonIDs(.tags, in: details)) {
                     editing = .tags
                 }
+                Section {
+                    Button("Delete all selected", role: .destructive) { confirmingDeletion = true }
+                        .disabled(visibleIDs.isEmpty)
+                }
             }
             .navigationTitle("Photo information")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } }
+            }
+            .alert("Delete all selected?", isPresented: $confirmingDeletion) {
+                Button("Cancel", role: .cancel) {}
+                Button("Delete", role: .destructive) {
+                    do {
+                        try library.moveToTrash(visibleIDs)
+                        dismiss()
+                    } catch {
+                        deletionError = error.localizedDescription
+                    }
+                }
+            } message: {
+                Text(visibleIDs.count == 1 ? "Move 1 photo to Recently Deleted."
+                     : "Move \(visibleIDs.count) photos to Recently Deleted.")
+            }
+            .alert("Couldn’t delete photos", isPresented: Binding(
+                get: { deletionError != nil }, set: { if !$0 { deletionError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deletionError ?? "")
             }
             .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
                 if let editing {
