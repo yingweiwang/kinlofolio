@@ -170,8 +170,12 @@ final class KinlofolioUITests: XCTestCase {
         app.buttons["Select"].tap()
         let done = app.navigationBars.buttons["Done"]
         XCTAssertTrue(done.exists)
+        let information = app.buttons["Selected photo information"]
+        XCTAssertTrue(information.exists)
+        XCTAssertLessThan(information.frame.midX, done.frame.midX)
+        XCTAssertFalse(information.isEnabled)
         photo.tap()
-        app.buttons["Selected photo information"].tap()
+        information.tap()
         XCTAssertTrue(app.buttons["Edit audience"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Edit tags"].exists)
         app.navigationBars.buttons["Close"].tap()

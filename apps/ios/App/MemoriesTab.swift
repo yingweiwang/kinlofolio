@@ -317,18 +317,20 @@ struct MemoriesTab: View {
     @ToolbarContentBuilder
     private var galleryToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Menu(group.name) {
-                Picker("Group", selection: $groupID) {
-                    ForEach(SampleGroups.all) { group in Text(group.name).tag(group.id) }
-                }
-            }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
             if multiSelect {
                 Button("Selected photo information", systemImage: "info.circle") { showBatchInformation = true }
                     .labelStyle(.iconOnly)
                     .disabled(picked.isEmpty)
             } else {
+                Menu(group.name) {
+                    Picker("Group", selection: $groupID) {
+                        ForEach(SampleGroups.all) { group in Text(group.name).tag(group.id) }
+                    }
+                }
+            }
+        }
+        if !multiSelect {
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Photo library", systemImage: "photo.on.rectangle") { showPhotos = true }
                     if cameraAvailable {
