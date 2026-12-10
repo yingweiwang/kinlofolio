@@ -15,7 +15,7 @@ struct MemoriesTab: View {
     @State private var browse: MemoryBrowse? = .all
     @State private var search = ""
     @State private var filters = LibraryFilters()
-    @State private var viewerID: UUID?
+    @State private var viewerPhoto: ItemSummary?
     @State private var multiSelect = false
     @State private var picked: Set<UUID> = []
     @State private var densityDelta = 0
@@ -58,7 +58,7 @@ struct MemoriesTab: View {
             openFirstIfAsked()
         }
         .onChange(of: groupID) { _, _ in
-            viewerID = nil
+            viewerPhoto = nil
             reload()
         }
         .onChange(of: search) { _, _ in reload() }
@@ -136,11 +136,9 @@ struct MemoriesTab: View {
                 reload()
             }
         }
-        .fullScreenCover(isPresented: viewerPresented) {
-            if let viewerID {
-                PhotoBrowser(library: library, itemID: viewerID, audience: group.audience, showsClose: true) {
-                    self.viewerID = nil
-                }
+        .fullScreenCover(item: $viewerPhoto) { photo in
+            PhotoBrowser(library: library, itemID: photo.id, audience: group.audience, showsClose: true) {
+                viewerPhoto = nil
             }
         }
         .overlay { if importing { SwiftUI.ProgressView("Importing").padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
@@ -149,10 +147,6 @@ struct MemoriesTab: View {
             if value > 1.2 { densityDelta = max(-3, densityDelta - 1) }
             else if value < 0.8 { densityDelta = min(3, densityDelta + 1) }
         })
-    }
-
-    private var viewerPresented: Binding<Bool> {
-        Binding(get: { viewerID != nil }, set: { if !$0 { viewerID = nil } })
     }
 
     private var photoGrid: some View {
@@ -303,12 +297,13 @@ struct MemoriesTab: View {
                 if multiSelect {
                     if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) }
                 } else {
-                    viewerID = item.id
+                    viewerPhoto = item
                 }
             }
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("memory.photo")
             .accessibilityLabel("\(item.title ?? item.caption ?? "Photo"), \(item.dateText), \(group.audience)")
+            .accessibilityValue(PreviewLaunch.flag("KFVerifyPhotoSelection") ? item.id.uuidString : "")
     }
 
     @ToolbarContentBuilder
@@ -410,7 +405,7 @@ struct MemoriesTab: View {
     private func openFirstIfAsked() {
         guard !didAutoOpen, PreviewLaunch.openFirst else { return }
         didAutoOpen = true
-        viewerID = library.memories.first?.id
+        viewerPhoto = library.memories.first
     }
 
     private func importPhotos(_ items: [PhotosPickerItem]) {

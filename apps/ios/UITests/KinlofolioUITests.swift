@@ -215,7 +215,11 @@ final class KinlofolioUITests: XCTestCase {
     }
 
     func testFirstRowThumbnailsOpenTheirOwnPhotos() {
-        let app = launch(arguments: ["-KFTab", "memories", "-KFSeedPhotoFixtures"])
+        var arguments = ["-KFTab", "memories", "-KFVerifyPhotoSelection"]
+        #if targetEnvironment(simulator)
+        arguments.append("-KFSeedPhotoFixtures")
+        #endif
+        let app = launch(arguments: arguments)
         let photos = app.descendants(matching: .any).matching(identifier: "memory.photo")
         XCTAssertTrue(photos.element(boundBy: 2).waitForExistence(timeout: 20))
         let firstRowY = photos.firstMatch.frame.midY
@@ -224,13 +228,15 @@ final class KinlofolioUITests: XCTestCase {
         }.sorted { $0.frame.minX < $1.frame.minX }
         XCTAssertGreaterThanOrEqual(firstRow.count, 3)
         for photo in firstRow.prefix(3) {
-            guard let title = photo.label.components(separatedBy: ", ").first else {
-                return XCTFail("The photo thumbnail has no title")
+            guard let id = photo.value as? String, UUID(uuidString: id) != nil else {
+                return XCTFail("The thumbnail has no photo ID")
             }
             photo.tap()
             let close = app.buttons["Close"]
             XCTAssertTrue(close.waitForExistence(timeout: 5))
-            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), "Expected to open \(title)")
+            let image = app.images["photo.image.\(id)"]
+            XCTAssertTrue(image.waitForExistence(timeout: 5))
+            XCTAssertTrue(image.isHittable, "The selected photo should be visible in the viewer")
             close.tap()
         }
     }

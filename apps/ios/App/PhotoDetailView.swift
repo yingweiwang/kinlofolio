@@ -237,25 +237,15 @@ struct PhotoBrowser: View {
     private func photoWell(_ size: CGSize) -> some View {
         let width = max(size.width, 1)
         let height = max(size.height, 1)
-        return ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
-                    ForEach(items) { item in
-                        FittedPhoto(library: library, item: item, audience: audience, width: width, height: height)
-                            .frame(width: width, height: height)
-                            .id(item.id)
-                    }
-                }
-                .scrollTargetLayout()
+        return TabView(selection: $currentID) {
+            ForEach(items) { item in
+                FittedPhoto(library: library, item: item, audience: audience, width: width, height: height)
+                    .tag(item.id)
             }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: Binding<UUID?>(get: { currentID }, set: { if let new = $0 { currentID = new } }))
-            .scrollIndicators(.hidden)
-            .contentMargins(.horizontal, 0, for: .scrollContent)
-            .frame(width: width, height: height)
-            .background(Color.black)
-            .onAppear { proxy.scrollTo(currentID, anchor: .center) }
         }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .frame(width: width, height: height)
+        .background(Color.black)
     }
 }
 
@@ -286,6 +276,7 @@ private struct FittedPhoto: View {
                         }
                     })
                     .accessibilityLabel("\(item.caption ?? item.title ?? "Photo"), \(item.dateText), \(audience)")
+                    .accessibilityIdentifier("photo.image.\(item.id.uuidString)")
             } else {
                 ContentUnavailableView("No preview", systemImage: "photo")
             }
