@@ -214,6 +214,27 @@ final class KinlofolioUITests: XCTestCase {
         XCTAssertTrue(photo)
     }
 
+    func testFirstRowThumbnailsOpenTheirOwnPhotos() {
+        let app = launch(arguments: ["-KFTab", "memories", "-KFSeedPhotoFixtures"])
+        let photos = app.descendants(matching: .any).matching(identifier: "memory.photo")
+        XCTAssertTrue(photos.element(boundBy: 2).waitForExistence(timeout: 20))
+        let firstRowY = photos.firstMatch.frame.midY
+        let firstRow = photos.allElementsBoundByIndex.filter {
+            abs($0.frame.midY - firstRowY) < 1
+        }.sorted { $0.frame.minX < $1.frame.minX }
+        XCTAssertGreaterThanOrEqual(firstRow.count, 3)
+        for photo in firstRow.prefix(3) {
+            guard let title = photo.label.components(separatedBy: ", ").first else {
+                return XCTFail("The photo thumbnail has no title")
+            }
+            photo.tap()
+            let close = app.buttons["Close"]
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), "Expected to open \(title)")
+            close.tap()
+        }
+    }
+
     func testOpenFirstPhoto() {
         let app = launch(arguments: ["-KFTab", "memories", "-KFOpenFirst", "-KFSeedPhotoFixtures"])
         let viewer = app.descendants(matching: .any)["photo.viewer"].waitForExistence(timeout: 20)

@@ -176,6 +176,7 @@ struct MemoriesTab: View {
                         .background(.ultraThinMaterial, in: Capsule())
                         .padding(.top, 6)
                         .padding(.trailing, 10)
+                        .allowsHitTesting(false)
                         .accessibilityIdentifier("memories.date")
                 }
             }
@@ -265,7 +266,10 @@ struct MemoriesTab: View {
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if let image = ThumbnailCache.image(root: library.directory, relative: item.thumbnailPath ?? item.originalPath) {
-                    Image(uiImage: image).resizable().scaledToFill()
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .allowsHitTesting(false)
                 } else {
                     Image(systemName: "photo").foregroundStyle(.secondary)
                 }
