@@ -181,6 +181,18 @@ final class EntityStore: ObservableObject {
         }
     }
 
+    var libraryTags: [EntityLibraryTag] {
+        records.families.map { .init(id: $0.id, category: .family, alias: $0.alias, fallback: $0.name) }
+        + records.people.map { .init(id: $0.id, category: .person, alias: $0.alias, fallback: $0.name) }
+        + records.events.map { .init(id: $0.id, category: .event, alias: $0.alias, fallback: $0.description) }
+    }
+
+    func matchingLibraryTagIDs(_ search: String, in group: PreviewGroup) -> [UUID] {
+        let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return [] }
+        return libraryTags.filter { $0.label.localizedCaseInsensitiveContains(text) }.map { $0.catalogID(in: group) }
+    }
+
     private func update(_ edit: (inout EntityRecords) -> Void) throws {
         guard loadError == nil, let file else { throw CocoaError(.fileWriteUnknown) }
         var next = records
@@ -300,7 +312,7 @@ struct EntitiesTab: View {
     private var peopleList: some View {
         List(sortedPeople) { person in
             NavigationLink(value: Detail.person(person.id)) {
-                entityRow(person.name, icon: "person.crop.circle", date: person.birth)
+                entityRow(person.name, icon: "person.crop.circle", date: person.birth, muted: person.status == .passedAway)
             }
         }
         .overlay {
@@ -311,7 +323,7 @@ struct EntitiesTab: View {
     private var familiesList: some View {
         List(sortedFamilies) { family in
             NavigationLink(value: Detail.family(family.id)) {
-                entityRow(family.name, icon: "person.2", date: family.creation)
+                entityRow(family.name, icon: "person.2", date: family.creation, muted: family.status == .noLongerExists)
             }
         }
         .overlay {
@@ -368,14 +380,16 @@ struct EntitiesTab: View {
         }
     }
 
-    private func entityRow(_ name: String, icon: String, date: EntityDate) -> some View {
-        HStack(spacing: 8) {
+    private func entityRow(_ name: String, icon: String, date: EntityDate, muted: Bool) -> some View {
+        let mutedColor = Color(red: 0.6, green: 0.6, blue: 0.6)
+        return HStack(spacing: 8) {
             Image(systemName: icon).foregroundStyle(Color.accentColor).accessibilityHidden(true)
-            Text(name).font(.subheadline).lineLimit(1).layoutPriority(1)
+            Text(name).font(.subheadline).foregroundStyle(muted ? mutedColor : Color.primary)
+                .lineLimit(1).layoutPriority(1)
             Spacer(minLength: 2)
             if let value = date.value {
                 Text((date.accurate ? "" : "≈ ") + entityDateFormat.format(value))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    .font(.caption).foregroundStyle(muted ? mutedColor : Color.secondary).lineLimit(1).fixedSize()
             }
         }
         .contentShape(Rectangle())

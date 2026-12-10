@@ -27,7 +27,7 @@ enum SampleGroups {
 
 enum MemoryBrowse: Hashable {
     case all, favorites, timeline, needsReview, trash
-    case tag(UUID), album(UUID), place(UUID)
+    case album(UUID), place(UUID)
 }
 
 enum DocumentBrowse: Hashable {
@@ -53,7 +53,7 @@ struct LibraryFilters: Equatable {
 
 struct LibraryFilterForm: View {
     @Binding var filters: LibraryFilters
-    var tags: [TagRecord]
+    let group: PreviewGroup
     @State private var limitDate = false
     @State private var fromYear = 1985
     @State private var throughYear = 1985
@@ -77,25 +77,12 @@ struct LibraryFilterForm: View {
                     Stepper("Through \(throughYear)", value: $throughYear, in: 1...9999)
                 }
             }
-            if !tags.isEmpty {
-                Section("Tags") {
-                    ForEach(tags) { tag in
-                        Button {
-                            if filters.tagIDs.contains(tag.id) {
-                                filters.tagIDs.removeAll { $0 == tag.id }
-                            } else {
-                                filters.tagIDs.append(tag.id)
-                            }
-                        } label: {
-                            HStack {
-                                Text(tag.displayName)
-                                Spacer()
-                                if filters.tagIDs.contains(tag.id) {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
+            Section {
+                NavigationLink("Filter by tags") {
+                    EntityTagPicker(group: group, selected: Set(filters.tagIDs)) { tag, enabled in
+                        let id = tag.catalogID(in: group)
+                        filters.tagIDs.removeAll { $0 == id }
+                        if enabled { filters.tagIDs.append(id) }
                     }
                 }
             }
@@ -162,7 +149,6 @@ final class GroupLibrary: ObservableObject {
     let directory: URL
     @Published var memories: [ItemSummary] = []
     @Published var documents: [ItemSummary] = []
-    @Published var tags: [TagRecord] = []
     @Published var albums: [AlbumRecord] = []
     @Published var places: [PlaceRecord] = []
     @Published var folders: [FolderRecord] = []
@@ -191,7 +177,7 @@ final class GroupLibrary: ObservableObject {
         }
     }
 
-    func reloadMemories(text: String, browse: MemoryBrowse, filters: LibraryFilters = LibraryFilters()) {
+    func reloadMemories(text: String, browse: MemoryBrowse, filters: LibraryFilters = LibraryFilters(), matchingTagIDs: [UUID] = []) {
         guard let catalog else { return }
         do {
             var query = LibraryQuery(text: text.isEmpty ? nil : text, kinds: [.photo], favoriteOnly: filters.favoriteOnly, sort: filters.sort, limit: 500)
@@ -202,12 +188,10 @@ final class GroupLibrary: ObservableObject {
             case .favorites: query.favoriteOnly = true
             case .needsReview: query.dateQuality = .needsReview
             case .trash: query.deletedOnly = true
-            case .tag(let id):
-                if !query.tagAll.contains(id) { query.tagAll.append(id) }
             case .album(let id): query.albumID = id
             case .place(let id): query.placeID = id
             }
-            memories = try catalog.search(query)
+            memories = try catalog.search(query, matchingTagIDs: matchingTagIDs)
             timeline = try catalog.timeline(LibraryQuery(kinds: [.photo], limit: 1))
             try reloadLists()
         } catch {
@@ -215,7 +199,7 @@ final class GroupLibrary: ObservableObject {
         }
     }
 
-    func reloadDocuments(text: String, browse: DocumentBrowse, filters: LibraryFilters = LibraryFilters()) {
+    func reloadDocuments(text: String, browse: DocumentBrowse, filters: LibraryFilters = LibraryFilters(), matchingTagIDs: [UUID] = []) {
         guard let catalog else { return }
         do {
             var query = LibraryQuery(text: text.isEmpty ? nil : text, kinds: browse == .scans ? [.scan] : [.document, .scan], favoriteOnly: filters.favoriteOnly, sort: filters.sort, limit: 500)
@@ -228,7 +212,7 @@ final class GroupLibrary: ObservableObject {
             case .trash: query.deletedOnly = true
             case .folder(let id): query.folderID = id
             }
-            documents = try catalog.search(query)
+            documents = try catalog.search(query, matchingTagIDs: matchingTagIDs)
             try reloadLists()
         } catch {
             errorMessage = error.localizedDescription
@@ -256,9 +240,16 @@ final class GroupLibrary: ObservableObject {
     func setCaption(_ text: String, item: UUID) { mutate { try $0.setCaption(text, itemID: item) } }
     func setFavorite(_ favorite: Bool, items: [UUID]) { mutate { try $0.setFavorite(favorite, itemIDs: items) } }
     func setUserDate(_ date: DateSpec?, items: [UUID]) { mutate { try $0.setUserDate(date, itemIDs: items) } }
-    func addTag(named name: String, kind: TagKind, items: [UUID]) { mutate { try $0.addTag(named: name, kind: kind, to: items) } }
-    func removeTag(_ id: UUID, items: [UUID]) { mutate { try $0.removeTag(id, from: items) } }
-    func acceptSuggested(_ name: String, kind: TagKind, item: UUID) { mutate { try $0.acceptSuggestedTag(itemID: item, displayName: name, kind: kind) } }
+    func setEntityTag(_ tag: EntityLibraryTag, enabled: Bool, items: [UUID]) {
+        mutate { catalog in
+            if enabled {
+                try catalog.addTag(named: tag.storageName, kind: .general, to: items)
+            } else {
+                try catalog.removeTag(tag.catalogID(in: group), from: items)
+            }
+        }
+    }
+
     func tombstone(_ items: [UUID]) { mutate { try $0.tombstone(itemIDs: items) } }
     func restore(_ items: [UUID]) { mutate { try $0.restore(itemIDs: items) } }
     func createAlbum(name: String) { mutate { _ = try $0.createAlbum(name: name) } }
@@ -280,7 +271,6 @@ final class GroupLibrary: ObservableObject {
 
     private func reloadLists() throws {
         guard let catalog else { return }
-        tags = try catalog.tags()
         albums = try catalog.albums()
         places = try catalog.places()
         folders = try catalog.folders()
@@ -293,6 +283,109 @@ final class GroupLibrary: ObservableObject {
             revision += 1
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+}
+
+
+struct EntityLibraryTag: Identifiable {
+    enum Category: String, CaseIterable {
+        case family = "Family tag"
+        case person = "Person tag"
+        case event = "Event tag"
+    }
+
+    let id: UUID
+    let category: Category
+    let alias: String
+    let fallback: String
+
+    var label: String {
+        let name = alias.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? fallback : name
+    }
+
+    var storageName: String { "kinlofolio entity " + id.uuidString.lowercased() }
+
+    func catalogID(in group: PreviewGroup) -> UUID {
+        TagIdentity.id(groupID: group.catalogID, kind: .general, normalized: TagIdentity.normalize(storageName))
+    }
+}
+
+struct EntityTagPicker: View {
+    @EnvironmentObject private var entities: EntityStore
+    let group: PreviewGroup
+    let selected: Set<UUID>
+    let onChange: (EntityLibraryTag, Bool) -> Void
+    @State private var category: EntityLibraryTag.Category = .family
+
+    var body: some View {
+        List {
+            Picker("Tag category", selection: $category) {
+                ForEach(EntityLibraryTag.Category.allCases, id: \.self) { category in
+                    Text(category.rawValue).tag(category)
+                }
+            }
+            .pickerStyle(.segmented)
+            let tags = entities.libraryTags.filter { $0.category == category }.sorted {
+                $0.label.localizedStandardCompare($1.label) == .orderedAscending
+            }
+            if tags.isEmpty {
+                Text("No records in this category").foregroundStyle(.secondary)
+            }
+            ForEach(tags) { tag in
+                Toggle(tag.label, isOn: Binding(
+                    get: { selected.contains(tag.catalogID(in: group)) },
+                    set: { onChange(tag, $0) }
+                ))
+            }
+        }
+        .navigationTitle("Tags")
+    }
+}
+
+struct LibraryTagEditor: View {
+    @ObservedObject var library: GroupLibrary
+    let itemIDs: [UUID]
+
+    var body: some View {
+        let tagSets = itemIDs.map { id in Set(library.detail(id)?.tags.map(\.id) ?? []) }
+        let selected = tagSets.dropFirst().reduce(tagSets.first ?? []) { $0.intersection($1) }
+        EntityTagPicker(group: library.group, selected: selected) { tag, enabled in
+            library.setEntityTag(tag, enabled: enabled, items: itemIDs)
+        }
+        .alert("Couldn’t update tags", isPresented: Binding(
+            get: { library.errorMessage != nil },
+            set: { if !$0 { library.errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(library.errorMessage ?? "")
+        }
+    }
+}
+
+struct LibraryItemTagSection: View {
+    @EnvironmentObject private var entities: EntityStore
+    let library: GroupLibrary
+    let itemID: UUID
+    let tagIDs: Set<UUID>
+    @State private var editing = false
+
+    var body: some View {
+        Section("Tags") {
+            ForEach(entities.libraryTags.filter { tagIDs.contains($0.catalogID(in: library.group)) }) { tag in
+                LabeledContent(tag.category.rawValue, value: tag.label)
+            }
+            Button("Edit tags") { editing = true }
+        }
+        .sheet(isPresented: $editing) {
+            NavigationStack {
+                LibraryTagEditor(library: library, itemIDs: [itemID])
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { editing = false } }
+                    }
+            }
         }
     }
 }

@@ -3,7 +3,11 @@ import KinlofolioLibrary
 
 extension Catalog {
     public func search(_ query: LibraryQuery) throws -> [ItemSummary] {
-        let compiled = try compile(query, limited: true)
+        try search(query, matchingTagIDs: [])
+    }
+
+    public func search(_ query: LibraryQuery, matchingTagIDs: [UUID]) throws -> [ItemSummary] {
+        let compiled = try compile(query, limited: true, matchingTagIDs: matchingTagIDs)
         let ids = try itemIDs("SELECT item.id FROM \(compiled.from) WHERE \(compiled.whereSQL) \(compiled.order) \(compiled.limit)", compiled.bindings)
         return try summaries(ids)
     }
@@ -338,12 +342,19 @@ extension Catalog {
         var bindings: [SQLiteValue]
     }
 
-    func compile(_ query: LibraryQuery, limited: Bool) throws -> CompiledQuery {
+    func compile(_ query: LibraryQuery, limited: Bool, matchingTagIDs: [UUID] = []) throws -> CompiledQuery {
         var from = "item"
         var clauses: [String] = []
         var bindings: [SQLiteValue] = []
         let match = query.text.flatMap(SearchText.matchExpression)
-        if let match {
+        if !matchingTagIDs.isEmpty {
+            let placeholders = Array(repeating: "?", count: matchingTagIDs.count).joined(separator: ", ")
+            let membership = "item.id IN (SELECT item_id FROM membership WHERE set_name = 'tags' AND removed = 0 AND element_id IN (\(placeholders)))"
+            let textMatch = "item.id IN (SELECT item_row.item_id FROM item_fts JOIN item_row ON item_row.rowid = item_fts.rowid WHERE item_fts MATCH ?)"
+            clauses.append(match == nil ? membership : "(\(membership) OR \(textMatch))")
+            bindings.append(contentsOf: matchingTagIDs.map { .text($0.storageString) })
+            if let match { bindings.append(.text(match)) }
+        } else if let match {
             // Drive from FTS. Joining item to item_fts the other way is a cross join at 100k rows.
             from = "item_fts CROSS JOIN item_row ON item_row.rowid = item_fts.rowid CROSS JOIN item ON item.id = item_row.item_id"
             clauses.append("item_fts MATCH ?")
@@ -414,7 +425,7 @@ extension Catalog {
         for id in query.tagNone { exists(MembershipSet.tags, id, negated: true) }
         if let album = query.albumID { exists(MembershipSet.albums, album) }
         if let place = query.placeID { exists(MembershipSet.places, place) }
-        let hasText = query.text.flatMap(SearchText.matchExpression) != nil
+        let hasText = match != nil || !matchingTagIDs.isEmpty
         if limited, let cursor = query.cursor, !hasText {
             switch query.sort {
             case .dateDescending:
@@ -444,7 +455,7 @@ extension Catalog {
                 break
             }
         }
-        let textRanked = match != nil
+        let textRanked = match != nil && matchingTagIDs.isEmpty
         let order: String
         if textRanked {
             order = "ORDER BY bm25(item_fts), item.id"

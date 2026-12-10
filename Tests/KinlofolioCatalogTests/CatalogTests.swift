@@ -54,6 +54,22 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(try catalog.detail(duplicateID)?.summary.duplicateOf, reunion)
     }
 
+    func testSearchCombinesRecordTagIDsWithTextAndRespectsFilters() throws {
+        let catalog = try makeCatalog()
+        defer { remove(catalog) }
+        let tagged = try importPhoto(catalog, caption: "Portrait", bytes: Data("portrait".utf8))
+        let textMatch = try importPhoto(catalog, caption: "New alias", bytes: Data("text match".utf8))
+        let unrelated = try importPhoto(catalog, caption: "Landscape", bytes: Data("landscape".utf8))
+        let stableTag = try catalog.addTag(named: "kinlofolio entity " + UUID().uuidString, kind: .general, to: [tagged])
+        let initial = try catalog.search(LibraryQuery(text: "Old alias"), matchingTagIDs: [stableTag])
+        XCTAssertEqual(initial.map(\.id), [tagged])
+        let renamed = try catalog.search(LibraryQuery(text: "New alias"), matchingTagIDs: [stableTag])
+        XCTAssertEqual(Set(renamed.map(\.id)), [tagged, textMatch])
+        XCTAssertFalse(renamed.map(\.id).contains(unrelated))
+        let filtered = try catalog.search(LibraryQuery(text: "New alias", tagAll: [stableTag]), matchingTagIDs: [stableTag])
+        XCTAssertEqual(filtered.map(\.id), [tagged])
+    }
+
     func testAlbumsPlacesFoldersVersionsOCRAndTrash() throws {
         let catalog = try makeCatalog()
         defer { remove(catalog) }

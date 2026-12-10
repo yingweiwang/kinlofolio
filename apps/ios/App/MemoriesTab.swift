@@ -6,6 +6,7 @@ import KinlofolioCatalog
 import KinlofolioLibrary
 
 struct MemoriesTab: View {
+    @EnvironmentObject private var entities: EntityStore
     @ObservedObject var library: GroupLibrary
     @Binding var groupID: String
     let openSettings: () -> Void
@@ -25,8 +26,6 @@ struct MemoriesTab: View {
     @State private var showPhotos = false
     @State private var showCamera = false
     @State private var showFiles = false
-    @State private var tagDraft = ""
-    @State private var tagKind: TagKind = .general
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
     @State private var columnVisibility = NavigationSplitViewVisibility.all
@@ -63,6 +62,7 @@ struct MemoriesTab: View {
             reload()
         }
         .onChange(of: search) { _, _ in reload() }
+        .onChange(of: entities.libraryTags.map(\.label)) { _, _ in reload() }
         .onChange(of: browse) { _, _ in reload() }
         .onChange(of: filters) { _, _ in reload() }
         .onChange(of: library.revision) { _, _ in reload() }
@@ -83,18 +83,6 @@ struct MemoriesTab: View {
                 browseRow(.favorites, "Favourites", "heart")
                 browseRow(.needsReview, "Needs a date", "questionmark.circle")
                 browseRow(.trash, "Recently deleted", "trash")
-            }
-            if !library.tags.filter({ $0.kind == .person }).isEmpty {
-                Section("People") {
-                    ForEach(library.tags.filter { $0.kind == .person }) { tag in
-                        browseRow(.tag(tag.id), tag.displayName, "person", count: tag.useCount)
-                    }
-                }
-            }
-            Section("Tags") {
-                ForEach(library.tags.filter { $0.kind == .general }) { tag in
-                    browseRow(.tag(tag.id), tag.displayName, "tag", count: tag.useCount)
-                }
             }
             Section("Places") {
                 ForEach(library.places) { place in
@@ -375,7 +363,7 @@ struct MemoriesTab: View {
 
     private var filterSheet: some View {
         NavigationStack {
-            LibraryFilterForm(filters: $filters, tags: library.tags)
+            LibraryFilterForm(filters: $filters, group: group)
                 .navigationTitle("Sort and filter")
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showFilters = false } } }
         }
@@ -383,32 +371,11 @@ struct MemoriesTab: View {
 
     private var tagSheet: some View {
         NavigationStack {
-            List {
-                Section("Existing tags") {
-                    ForEach(library.tags) { tag in
-                        Button(tag.displayName) {
-                            library.addTag(named: tag.displayName, kind: tag.kind, items: Array(picked))
-                            showTagSheet = false
-                        }
-                    }
+            LibraryTagEditor(library: library, itemIDs: Array(picked))
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { showTagSheet = false } }
                 }
-                Section("New tag") {
-                    TextField("Tag", text: $tagDraft)
-                    Picker("Kind", selection: $tagKind) {
-                        Text("Topic").tag(TagKind.general)
-                        Text("Person").tag(TagKind.person)
-                    }
-                    Button("Add") {
-                        library.addTag(named: tagDraft, kind: tagKind, items: Array(picked))
-                        tagDraft = ""
-                        showTagSheet = false
-                    }.disabled(tagDraft.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            .navigationTitle("Tag \(picked.count)")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showTagSheet = false } } }
         }
-        .presentationDetents([.medium, .large])
     }
 
     private var dateSheet: some View {
@@ -432,7 +399,6 @@ struct MemoriesTab: View {
         case .favorites: return "Favourites"
         case .needsReview: return "Needs a date"
         case .trash: return "Recently deleted"
-        case .tag(let id): return library.tags.first { $0.id == id }?.displayName ?? "Tag"
         case .album(let id): return library.albums.first { $0.id == id }?.name ?? "Album"
         case .place(let id): return library.places.first { $0.id == id }?.name ?? "Place"
         }
@@ -443,7 +409,10 @@ struct MemoriesTab: View {
         browse == .trash ? "Deleted photos stay here for 30 days." : "Import a photo. \(group.audience)."
     }
 
-    private func reload() { library.reloadMemories(text: search, browse: browse ?? .all, filters: filters) }
+    private func reload() {
+        library.reloadMemories(text: search, browse: browse ?? .all, filters: filters,
+                      matchingTagIDs: entities.matchingLibraryTagIDs(search, in: group))
+    }
 
     private func openFirstIfAsked() {
         guard !didAutoOpen, PreviewLaunch.openFirst else { return }

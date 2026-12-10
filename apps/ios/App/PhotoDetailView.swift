@@ -12,8 +12,6 @@ struct PhotoDetailView: View {
     @State private var zoom: CGFloat = 1
     @State private var showOriginal = false
     @State private var caption = ""
-    @State private var tagDraft = ""
-    @State private var tagKind: TagKind = .general
     @State private var exporting = false
 
     private var detail: ItemDetail? { library.detail(itemID) }
@@ -131,31 +129,7 @@ struct PhotoDetailView: View {
                 TextField("Caption", text: $caption, axis: .vertical)
                 Button("Save caption") { library.setCaption(caption, item: itemID) }
             }
-            Section("Tags and people") {
-                if detail.tags.isEmpty { Text("No tags yet").foregroundStyle(.secondary) }
-                ForEach(detail.tags) { tag in
-                    HStack {
-                        Label(tag.displayName, systemImage: tag.kind == .person ? "person" : "tag")
-                        Spacer()
-                        Button("Remove") { library.removeTag(tag.id, items: [itemID]) }
-                    }
-                }
-                TextField("Add tag", text: $tagDraft)
-                Picker("Kind", selection: $tagKind) {
-                    Text("Topic").tag(TagKind.general)
-                    Text("Person").tag(TagKind.person)
-                }
-                Button("Add") {
-                    library.addTag(named: tagDraft, kind: tagKind, items: [itemID])
-                    tagDraft = ""
-                }.disabled(tagDraft.trimmingCharacters(in: .whitespaces).isEmpty)
-                ForEach(tagSuggestions(detail)) { tag in
-                    Button("Add \(tag.displayName)") { library.addTag(named: tag.displayName, kind: tag.kind, items: [itemID]) }
-                }
-                ForEach(detail.suggestedTags, id: \.self) { name in
-                    Button("Add imported tag \(name)") { library.acceptSuggested(name, kind: .general, item: itemID) }
-                }
-            }
+            LibraryItemTagSection(library: library, itemID: itemID, tagIDs: Set(detail.tags.map(\.id)))
             Section("Date") {
                 DateEditor(initial: detail.userDate ?? detail.effectiveDate) { spec in
                     library.setUserDate(spec, items: [itemID])
@@ -173,13 +147,6 @@ struct PhotoDetailView: View {
             }
         }
         .safeAreaPadding(.bottom, 12)
-    }
-
-    private func tagSuggestions(_ detail: ItemDetail) -> [TagRecord] {
-        library.tags.filter { tag in
-            !detail.tags.contains(where: { $0.id == tag.id }) &&
-            (tagDraft.isEmpty || tag.displayName.localizedCaseInsensitiveContains(tagDraft))
-        }.prefix(8).map { $0 }
     }
 
     private func exportDocument(_ detail: ItemDetail) -> ExportedFile? {

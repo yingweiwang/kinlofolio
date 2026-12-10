@@ -93,6 +93,7 @@ private struct PrototypeHome: View {
                 .tabItem { Label("Documents", systemImage: "doc.on.doc.fill") }
                 .tag(Tab.documents)
         }
+        .environmentObject(entityStore)
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
                 Form {

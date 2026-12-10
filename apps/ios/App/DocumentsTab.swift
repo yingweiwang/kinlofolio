@@ -8,6 +8,7 @@ import KinlofolioCatalog
 import KinlofolioLibrary
 
 struct DocumentsTab: View {
+    @EnvironmentObject private var entities: EntityStore
     @ObservedObject var library: GroupLibrary
     @Binding var groupID: String
     let openSettings: () -> Void
@@ -71,6 +72,7 @@ struct DocumentsTab: View {
             reload()
         }
         .onChange(of: search) { _, _ in reload() }
+        .onChange(of: entities.libraryTags.map(\.label)) { _, _ in reload() }
         .onChange(of: browse) { _, _ in reload() }
         .onChange(of: filters) { _, _ in reload() }
         .onChange(of: library.revision) { _, _ in reload() }
@@ -190,23 +192,17 @@ struct DocumentsTab: View {
         }
         .sheet(isPresented: $showFilters) {
             NavigationStack {
-                LibraryFilterForm(filters: $filters, tags: library.tags)
+                LibraryFilterForm(filters: $filters, group: group)
                     .navigationTitle("Sort and filter")
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showFilters = false } } }
             }
         }
         .sheet(isPresented: $showTagSheet) {
             NavigationStack {
-                List {
-                    ForEach(library.tags) { tag in
-                        Button(tag.displayName) {
-                            library.addTag(named: tag.displayName, kind: tag.kind, items: Array(picked))
-                            showTagSheet = false
-                        }
+                LibraryTagEditor(library: library, itemIDs: Array(picked))
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showTagSheet = false } }
                     }
-                }
-                .navigationTitle("Tag \(picked.count)")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showTagSheet = false } } }
             }
         }
         .sheet(isPresented: $showDateSheet) {
@@ -225,7 +221,9 @@ struct DocumentsTab: View {
     }
 
     private func documentRow(_ item: ItemSummary) -> some View {
-        HStack {
+        let storedNames = Set(item.tagNames)
+        let labels = entities.libraryTags.filter { storedNames.contains($0.storageName) }.map(\.label)
+        return HStack {
             if multiSelect {
                 Image(systemName: picked.contains(item.id) ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(picked.contains(item.id) ? Color.accentColor : .secondary)
@@ -233,8 +231,8 @@ struct DocumentsTab: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title ?? item.filename ?? "Document").font(.body)
                 Text("\(item.dateText) · \(group.audience)").font(.caption).foregroundStyle(.secondary)
-                if !item.tagNames.isEmpty {
-                    Text(item.tagNames.joined(separator: ", ")).font(.caption2).foregroundStyle(.secondary)
+                if !labels.isEmpty {
+                    Text(labels.joined(separator: ", ")).font(.caption2).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -319,7 +317,10 @@ struct DocumentsTab: View {
         }
     }
 
-    private func reload() { library.reloadDocuments(text: search, browse: browse ?? .all, filters: filters) }
+    private func reload() {
+        library.reloadDocuments(text: search, browse: browse ?? .all, filters: filters,
+                      matchingTagIDs: entities.matchingLibraryTagIDs(search, in: group))
+    }
 
     private func openFirstIfAsked() {
         guard !didAutoOpen, PreviewLaunch.openFirst else { return }
@@ -333,7 +334,6 @@ struct DocumentDetailView: View {
     let itemID: UUID
     let audience: String
     @Environment(\.horizontalSizeClass) private var horizontalSize
-    @State private var tagDraft = ""
     @State private var showVersionImporter = false
     @State private var exporting = false
 
@@ -450,23 +450,7 @@ struct DocumentDetailView: View {
                     Text("No recognized text yet.").foregroundStyle(.secondary)
                 }
             }
-            Section("Tags") {
-                ForEach(detail.tags) { tag in
-                    HStack {
-                        Text(tag.displayName)
-                        Spacer()
-                        Button("Remove") { library.removeTag(tag.id, items: [itemID]) }
-                    }
-                }
-                TextField("Add tag", text: $tagDraft)
-                Button("Add") {
-                    library.addTag(named: tagDraft, kind: .general, items: [itemID])
-                    tagDraft = ""
-                }.disabled(tagDraft.trimmingCharacters(in: .whitespaces).isEmpty)
-                ForEach(tagSuggestions(detail)) { tag in
-                    Button("Add \(tag.displayName)") { library.addTag(named: tag.displayName, kind: tag.kind, items: [itemID]) }
-                }
-            }
+            LibraryItemTagSection(library: library, itemID: itemID, tagIDs: Set(detail.tags.map(\.id)))
             Section {
                 if detail.summary.visible {
                     Button("Delete", role: .destructive) { library.tombstone([itemID]) }
@@ -475,13 +459,6 @@ struct DocumentDetailView: View {
                 }
             }
         }
-    }
-
-    private func tagSuggestions(_ detail: ItemDetail) -> [TagRecord] {
-        library.tags.filter { tag in
-            !detail.tags.contains(where: { $0.id == tag.id }) &&
-            (tagDraft.isEmpty || tag.displayName.localizedCaseInsensitiveContains(tagDraft))
-        }.prefix(8).map { $0 }
     }
 
     private func exportFile(_ detail: ItemDetail) -> ExportedFile {
