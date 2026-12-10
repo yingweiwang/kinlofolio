@@ -362,20 +362,11 @@ struct MemoriesTab: View {
     }
 
     private var filterSheet: some View {
-        NavigationStack {
-            LibraryFilterForm(filters: $filters, group: group)
-                .navigationTitle("Sort and filter")
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showFilters = false } } }
-        }
+        LibraryFilterSheet(filters: $filters, group: group)
     }
 
     private var tagSheet: some View {
-        NavigationStack {
-            LibraryTagEditor(library: library, itemIDs: Array(picked))
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { showTagSheet = false } }
-                }
-        }
+        LibraryTagEditor(library: library, itemIDs: Array(picked))
     }
 
     private var dateSheet: some View {

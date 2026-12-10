@@ -118,6 +118,21 @@ public final class Catalog {
         return tagID
     }
 
+    public func updateTags(adding names: [String], removing tagIDs: [UUID], on itemIDs: [UUID]) throws {
+        let batch = UUID()
+        try db.transaction {
+            let additions = try names.map { try ensureTag(name: $0, kind: .general, batch: batch) }
+            for itemID in itemIDs where try itemExists(itemID) {
+                for tagID in tagIDs {
+                    try removeMembership(itemID: itemID, set: MembershipSet.tags, element: tagID, batch: batch)
+                }
+                for tagID in additions {
+                    try addMembership(itemID: itemID, set: MembershipSet.tags, element: tagID, batch: batch)
+                }
+            }
+        }
+    }
+
     public func removeTag(_ tagID: UUID, from itemIDs: [UUID]) throws {
         let batch = UUID()
         try db.transaction {

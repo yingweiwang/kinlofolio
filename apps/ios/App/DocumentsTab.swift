@@ -191,19 +191,10 @@ struct DocumentsTab: View {
             }
         }
         .sheet(isPresented: $showFilters) {
-            NavigationStack {
-                LibraryFilterForm(filters: $filters, group: group)
-                    .navigationTitle("Sort and filter")
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showFilters = false } } }
-            }
+            LibraryFilterSheet(filters: $filters, group: group)
         }
         .sheet(isPresented: $showTagSheet) {
-            NavigationStack {
-                LibraryTagEditor(library: library, itemIDs: Array(picked))
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showTagSheet = false } }
-                    }
-            }
+            LibraryTagEditor(library: library, itemIDs: Array(picked))
         }
         .sheet(isPresented: $showDateSheet) {
             NavigationStack {
@@ -336,6 +327,7 @@ struct DocumentDetailView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var showVersionImporter = false
     @State private var exporting = false
+    @State private var editingTags = false
 
     private var detail: ItemDetail? { library.detail(itemID) }
 
@@ -346,6 +338,9 @@ struct DocumentDetailView: View {
             } else {
                 ContentUnavailableView("Document unavailable", systemImage: "doc")
             }
+        }
+        .sheet(isPresented: $editingTags) {
+            LibraryTagEditor(library: library, itemIDs: [itemID])
         }
     }
 
@@ -450,7 +445,9 @@ struct DocumentDetailView: View {
                     Text("No recognized text yet.").foregroundStyle(.secondary)
                 }
             }
-            LibraryItemTagSection(library: library, itemID: itemID, tagIDs: Set(detail.tags.map(\.id)))
+            LibraryItemTagSection(library: library, tagIDs: Set(detail.tags.map(\.id))) {
+                editingTags = true
+            }
             Section {
                 if detail.summary.visible {
                     Button("Delete", role: .destructive) { library.tombstone([itemID]) }

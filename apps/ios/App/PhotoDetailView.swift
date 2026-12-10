@@ -13,6 +13,7 @@ struct PhotoDetailView: View {
     @State private var showOriginal = false
     @State private var caption = ""
     @State private var exporting = false
+    @State private var editingTags = false
 
     private var detail: ItemDetail? { library.detail(itemID) }
 
@@ -32,6 +33,9 @@ struct PhotoDetailView: View {
         }
         .onAppear { caption = library.detail(itemID)?.summary.caption ?? "" }
         .onChange(of: itemID) { _, _ in caption = library.detail(itemID)?.summary.caption ?? "" }
+        .sheet(isPresented: $editingTags) {
+            LibraryTagEditor(library: library, itemIDs: [itemID])
+        }
     }
 
     private func photoBody(_ detail: ItemDetail) -> some View {
@@ -129,7 +133,9 @@ struct PhotoDetailView: View {
                 TextField("Caption", text: $caption, axis: .vertical)
                 Button("Save caption") { library.setCaption(caption, item: itemID) }
             }
-            LibraryItemTagSection(library: library, itemID: itemID, tagIDs: Set(detail.tags.map(\.id)))
+            LibraryItemTagSection(library: library, tagIDs: Set(detail.tags.map(\.id))) {
+                editingTags = true
+            }
             Section("Date") {
                 DateEditor(initial: detail.userDate ?? detail.effectiveDate) { spec in
                     library.setUserDate(spec, items: [itemID])

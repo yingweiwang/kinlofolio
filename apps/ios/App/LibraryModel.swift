@@ -240,14 +240,11 @@ final class GroupLibrary: ObservableObject {
     func setCaption(_ text: String, item: UUID) { mutate { try $0.setCaption(text, itemID: item) } }
     func setFavorite(_ favorite: Bool, items: [UUID]) { mutate { try $0.setFavorite(favorite, itemIDs: items) } }
     func setUserDate(_ date: DateSpec?, items: [UUID]) { mutate { try $0.setUserDate(date, itemIDs: items) } }
-    func setEntityTag(_ tag: EntityLibraryTag, enabled: Bool, items: [UUID]) {
-        mutate { catalog in
-            if enabled {
-                try catalog.addTag(named: tag.storageName, kind: .general, to: items)
-            } else {
-                try catalog.removeTag(tag.catalogID(in: group), from: items)
-            }
-        }
+    func saveEntityTags(adding: [String], removing: [UUID], items: [UUID]) throws {
+        guard let catalog else { throw CocoaError(.fileWriteUnknown) }
+        guard !adding.isEmpty || !removing.isEmpty else { return }
+        try catalog.updateTags(adding: adding, removing: removing, on: items)
+        revision += 1
     }
 
     func tombstone(_ items: [UUID]) { mutate { try $0.tombstone(itemIDs: items) } }
@@ -345,22 +342,56 @@ struct EntityTagPicker: View {
 }
 
 struct LibraryTagEditor: View {
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject var library: GroupLibrary
     let itemIDs: [UUID]
+    @State private var initialSelection: Set<UUID> = []
+    @State private var selection: Set<UUID> = []
+    @State private var pendingAdditions: [UUID: String] = [:]
+    @State private var didLoad = false
+    @State private var error: String?
 
     var body: some View {
-        let tagSets = itemIDs.map { id in Set(library.detail(id)?.tags.map(\.id) ?? []) }
-        let selected = tagSets.dropFirst().reduce(tagSets.first ?? []) { $0.intersection($1) }
-        EntityTagPicker(group: library.group, selected: selected) { tag, enabled in
-            library.setEntityTag(tag, enabled: enabled, items: itemIDs)
+        NavigationStack {
+            EntityTagPicker(group: library.group, selected: selection) { tag, enabled in
+                let id = tag.catalogID(in: library.group)
+                if enabled {
+                    selection.insert(id)
+                    if !initialSelection.contains(id) { pendingAdditions[id] = tag.storageName }
+                } else {
+                    selection.remove(id)
+                    pendingAdditions[id] = nil
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        do {
+                            try library.saveEntityTags(adding: Array(pendingAdditions.values),
+                                                       removing: Array(initialSelection.subtracting(selection)),
+                                                       items: itemIDs)
+                            dismiss()
+                        } catch {
+                            self.error = error.localizedDescription
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear {
+            guard !didLoad else { return }
+            didLoad = true
+            let tagSets = itemIDs.map { id in Set(library.detail(id)?.tags.map(\.id) ?? []) }
+            initialSelection = tagSets.dropFirst().reduce(tagSets.first ?? []) { $0.intersection($1) }
+            selection = initialSelection
         }
         .alert("Couldn’t update tags", isPresented: Binding(
-            get: { library.errorMessage != nil },
-            set: { if !$0 { library.errorMessage = nil } }
+            get: { error != nil }, set: { if !$0 { error = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(library.errorMessage ?? "")
+            Text(error ?? "")
         }
     }
 }
@@ -368,24 +399,43 @@ struct LibraryTagEditor: View {
 struct LibraryItemTagSection: View {
     @EnvironmentObject private var entities: EntityStore
     let library: GroupLibrary
-    let itemID: UUID
     let tagIDs: Set<UUID>
-    @State private var editing = false
+    let edit: () -> Void
 
     var body: some View {
         Section("Tags") {
             ForEach(entities.libraryTags.filter { tagIDs.contains($0.catalogID(in: library.group)) }) { tag in
                 LabeledContent(tag.category.rawValue, value: tag.label)
             }
-            Button("Edit tags") { editing = true }
+            Button("Edit tags", action: edit)
         }
-        .sheet(isPresented: $editing) {
-            NavigationStack {
-                LibraryTagEditor(library: library, itemIDs: [itemID])
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { editing = false } }
+    }
+}
+
+struct LibraryFilterSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var applied: LibraryFilters
+    @State private var draft: LibraryFilters
+    let group: PreviewGroup
+
+    init(filters: Binding<LibraryFilters>, group: PreviewGroup) {
+        _applied = filters
+        _draft = State(initialValue: filters.wrappedValue)
+        self.group = group
+    }
+
+    var body: some View {
+        NavigationStack {
+            LibraryFilterForm(filters: $draft, group: group)
+                .navigationTitle("Sort and filter")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") {
+                            applied = draft
+                            dismiss()
+                        }
                     }
-            }
+                }
         }
     }
 }

@@ -125,6 +125,38 @@ final class KinlofolioUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts[description].exists)
     }
 
+    func testDocumentTagPickerStaysOpenUntilDone() {
+        let app = launch(arguments: ["-KFTab", "entities"])
+        let alias = "Tag \(UUID().uuidString.prefix(6))"
+        app.buttons["Add entity"].tap()
+        app.buttons["Add family"].tap()
+        let name = app.textFields["Family name"]
+        name.tap()
+        name.typeText(alias)
+        app.navigationBars.buttons["Save"].tap()
+        app.terminate()
+
+        app.launchArguments = ["-KFTab", "documents", "-KFOpenFirst"]
+        app.launch()
+        let edit = app.buttons["Edit tags"]
+        for _ in 0..<8 where !edit.isHittable { app.swipeUp() }
+        XCTAssertTrue(edit.isHittable)
+        edit.tap()
+        let picker = app.navigationBars["Tags"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        let tag = app.switches[alias]
+        XCTAssertTrue(tag.waitForExistence(timeout: 10))
+        let control = tag.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5))
+        control.tap()
+        XCTAssertTrue(picker.exists)
+        XCTAssertEqual(tag.value as? String, "1")
+        control.tap()
+        XCTAssertTrue(picker.exists)
+        XCTAssertEqual(tag.value as? String, "0")
+        picker.buttons["Done"].tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 10))
+    }
+
     func testMemoriesGrid() {
         let app = launch(arguments: ["-KFTab", "memories"])
         let grid = app.descendants(matching: .any)["memories.grid"].waitForExistence(timeout: 20)
