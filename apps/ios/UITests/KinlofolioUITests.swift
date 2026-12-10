@@ -166,6 +166,7 @@ final class KinlofolioUITests: XCTestCase {
         let photo = app.descendants(matching: .any).matching(identifier: "memory.photo").firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["Selected photo information"].exists)
+        XCTAssertFalse(app.navigationBars.buttons["Personal"].exists)
         app.buttons["Library options"].tap()
         app.buttons["Select"].tap()
         let done = app.navigationBars.buttons["Done"]

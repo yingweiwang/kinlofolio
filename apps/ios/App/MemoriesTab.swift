@@ -8,7 +8,7 @@ import KinlofolioLibrary
 struct MemoriesTab: View {
     @EnvironmentObject private var entities: EntityStore
     @ObservedObject var library: GroupLibrary
-    @Binding var groupID: String
+    let groupID: String
     let openSettings: () -> Void
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @Environment(\.verticalSizeClass) private var verticalSize
@@ -316,17 +316,11 @@ struct MemoriesTab: View {
 
     @ToolbarContentBuilder
     private var galleryToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            if multiSelect {
+        if multiSelect {
+            ToolbarItem(placement: .topBarLeading) {
                 Button("Selected photo information", systemImage: "info.circle") { showBatchInformation = true }
                     .labelStyle(.iconOnly)
                     .disabled(picked.isEmpty)
-            } else {
-                Menu(group.name) {
-                    Picker("Group", selection: $groupID) {
-                        ForEach(SampleGroups.all) { group in Text(group.name).tag(group.id) }
-                    }
-                }
             }
         }
         if !multiSelect {

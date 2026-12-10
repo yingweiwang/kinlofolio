@@ -83,7 +83,7 @@ private struct PrototypeHome: View {
             .tabItem { Label("Timeline", systemImage: "calendar.badge.clock") }
             .tag(Tab.timeline)
 
-            MemoriesTab(library: libraries.library(for: group), groupID: $selectedGroup, openSettings: openSettings)
+            MemoriesTab(library: libraries.library(for: group), groupID: selectedGroup, openSettings: openSettings)
                 .id("memories-\(selectedGroup)")
                 .tabItem { Label("Memories", systemImage: "photo.on.rectangle.angled") }
                 .tag(Tab.memories)
