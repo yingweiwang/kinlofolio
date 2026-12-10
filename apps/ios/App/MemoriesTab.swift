@@ -324,16 +324,22 @@ struct MemoriesTab: View {
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                Button("Photo library", systemImage: "photo.on.rectangle") { showPhotos = true }
-                if cameraAvailable {
-                    Button("Camera", systemImage: "camera") { showCamera = true }
+            if multiSelect {
+                Button("Selected photo information", systemImage: "info.circle") { showBatchInformation = true }
+                    .labelStyle(.iconOnly)
+                    .disabled(picked.isEmpty)
+            } else {
+                Menu {
+                    Button("Photo library", systemImage: "photo.on.rectangle") { showPhotos = true }
+                    if cameraAvailable {
+                        Button("Camera", systemImage: "camera") { showCamera = true }
+                    }
+                    Button("Files", systemImage: "folder") { showFiles = true }
+                } label: {
+                    Image(systemName: "plus")
                 }
-                Button("Files", systemImage: "folder") { showFiles = true }
-            } label: {
-                Image(systemName: "plus")
+                .disabled(importing)
             }
-            .disabled(importing)
         }
         ToolbarItem(placement: .topBarTrailing) {
             if multiSelect {
@@ -352,8 +358,6 @@ struct MemoriesTab: View {
         AppSettingsToolbar(open: openSettings)
         if multiSelect && !picked.isEmpty {
             ToolbarItemGroup(placement: .bottomBar) {
-                Button("Selected photo information", systemImage: "info.circle") { showBatchInformation = true }
-                    .labelStyle(.iconOnly)
                 Button("Date") { showDateSheet = true }
                 Button("Favourite") { library.setFavorite(true, items: Array(picked)) }
                 if browse == .trash {
