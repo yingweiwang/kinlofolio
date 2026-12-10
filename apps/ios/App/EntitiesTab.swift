@@ -53,12 +53,18 @@ private struct EventFamily: Codable, Hashable {
     let familyID: UUID
 }
 
+private struct EventPerson: Codable, Hashable {
+    let eventID: UUID
+    let personID: UUID
+}
+
 private struct EntityRecords: Codable {
     var people: [PersonRecord] = []
     var families: [FamilyRecord] = []
     var memberships: Set<FamilyMembership> = []
     var events: [EventRecord] = []
     var eventFamilies: Set<EventFamily> = []
+    var eventPeople: Set<EventPerson> = []
 
     init() {}
 
@@ -69,6 +75,7 @@ private struct EntityRecords: Codable {
         memberships = try values.decode(Set<FamilyMembership>.self, forKey: .memberships)
         events = try values.decodeIfPresent([EventRecord].self, forKey: .events) ?? []
         eventFamilies = try values.decodeIfPresent(Set<EventFamily>.self, forKey: .eventFamilies) ?? []
+        eventPeople = try values.decodeIfPresent(Set<EventPerson>.self, forKey: .eventPeople) ?? []
     }
 }
 
@@ -128,7 +135,7 @@ final class EntityStore: ObservableObject {
         try update { $0.memberships.insert(.init(personID: person, familyID: family)) }
     }
 
-    fileprivate func save(_ event: EventRecord, familyIDs: Set<UUID>) throws {
+    fileprivate func save(_ event: EventRecord, familyIDs: Set<UUID>, personIDs: Set<UUID>) throws {
         try update { records in
             if let index = records.events.firstIndex(where: { $0.id == event.id }) {
                 records.events[index] = event
@@ -139,12 +146,17 @@ final class EntityStore: ObservableObject {
             for family in records.families where familyIDs.contains(family.id) {
                 records.eventFamilies.insert(.init(eventID: event.id, familyID: family.id))
             }
+            records.eventPeople = records.eventPeople.filter { $0.eventID != event.id }
+            for person in records.people where personIDs.contains(person.id) {
+                records.eventPeople.insert(.init(eventID: event.id, personID: person.id))
+            }
         }
     }
 
     func deleteEvent(_ id: UUID) throws {
         try update { records in
             records.events.removeAll { $0.id == id }
+            records.eventPeople = records.eventPeople.filter { $0.eventID != id }
             records.eventFamilies = records.eventFamilies.filter { $0.eventID != id }
         }
     }
@@ -152,6 +164,7 @@ final class EntityStore: ObservableObject {
     func deletePerson(_ id: UUID) throws {
         try update { records in
             records.people.removeAll { $0.id == id }
+            records.eventPeople = records.eventPeople.filter { $0.personID != id }
             for index in records.families.indices where records.families[index].headID == id {
                 records.families[index].headID = nil
             }
@@ -414,10 +427,18 @@ struct EventTimelineTab: View {
             .navigationDestination(for: UUID.self) { id in
                 if let event = store.records.events.first(where: { $0.id == id }) {
                     let familyIDs = linkedFamilies(event.id)
+                    let personIDs = linkedPeople(event.id)
                     EntityInformation(title: event.alias.isEmpty ? "Event" : event.alias,
                                       edit: { editing = event }) {
                         EntityInformationDate(title: "Date", date: event.date)
                         Section("Event description") { Text(event.description) }
+                        if !personIDs.isEmpty {
+                            Section("People") {
+                                ForEach(people.filter { personIDs.contains($0.id) }) { person in
+                                    Text(person.name)
+                                }
+                            }
+                        }
                         if !familyIDs.isEmpty {
                             Section("Families") {
                                 ForEach(store.records.families.filter { familyIDs.contains($0.id) }) { family in
@@ -430,13 +451,23 @@ struct EventTimelineTab: View {
             }
             .sheet(item: $editing) { event in
                 let isNew = !store.records.events.contains { $0.id == event.id }
-                EventEditor(record: event, familyIDs: linkedFamilies(event.id), families: store.records.families,
-                            isNew: isNew, save: store.save) {
+                EventEditor(record: event, familyIDs: linkedFamilies(event.id), personIDs: linkedPeople(event.id),
+                            families: store.records.families, people: people, isNew: isNew, save: store.save) {
                     try store.deleteEvent(event.id)
                     if path.last == event.id { path.removeLast() }
                 }
             }
         }
+    }
+
+    private var people: [PersonRecord] {
+        store.records.people.sorted {
+            entityOrder(nil, nil, $0.name, $1.name, $0.id, $1.id)
+        }
+    }
+
+    private func linkedPeople(_ eventID: UUID) -> Set<UUID> {
+        Set(store.records.eventPeople.lazy.filter { $0.eventID == eventID }.map(\.personID))
     }
 
     private func linkedFamilies(_ eventID: UUID) -> Set<UUID> {
@@ -447,9 +478,11 @@ struct EventTimelineTab: View {
 private struct EventEditor: View {
     @State var record: EventRecord
     @State var familyIDs: Set<UUID>
+    @State var personIDs: Set<UUID>
     let families: [FamilyRecord]
+    let people: [PersonRecord]
     let isNew: Bool
-    let save: (EventRecord, Set<UUID>) throws -> Void
+    let save: (EventRecord, Set<UUID>, Set<UUID>) throws -> Void
     let delete: () throws -> Void
 
     var body: some View {
@@ -458,7 +491,7 @@ private struct EventEditor: View {
                      deletion: isNew ? nil : .init(title: "Delete event", action: delete)) {
             record.description = record.description.trimmingCharacters(in: .whitespacesAndNewlines)
             record.alias = record.alias.trimmingCharacters(in: .whitespacesAndNewlines)
-            try save(record, familyIDs)
+            try save(record, familyIDs, personIDs)
         } content: {
             Section("Event") {
                 TextField("Event description", text: $record.description, axis: .vertical)
@@ -467,6 +500,25 @@ private struct EventEditor: View {
                 TextField("Alias", text: $record.alias)
             }
             EntityDateFields(title: "Date", date: $record.date)
+            Section {
+                NavigationLink {
+                    List(people) { person in
+                        Toggle(person.name, isOn: Binding(
+                            get: { personIDs.contains(person.id) },
+                            set: { included in
+                                if included { personIDs.insert(person.id) }
+                                else { personIDs.remove(person.id) }
+                            }
+                        ))
+                    }
+                    .navigationTitle("People")
+                    .overlay {
+                        if people.isEmpty { ContentUnavailableView("No people", systemImage: "person.crop.circle") }
+                    }
+                } label: {
+                    LabeledContent("People", value: personIDs.count.formatted())
+                }
+            }
             Section("Families") {
                 if families.isEmpty { Text("No families yet").foregroundStyle(.secondary) }
                 ForEach(families) { family in
