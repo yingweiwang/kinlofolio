@@ -240,6 +240,13 @@ final class GroupLibrary: ObservableObject {
     func setCaption(_ text: String, item: UUID) { mutate { try $0.setCaption(text, itemID: item) } }
     func setFavorite(_ favorite: Bool, items: [UUID]) { mutate { try $0.setFavorite(favorite, itemIDs: items) } }
     func setUserDate(_ date: DateSpec?, items: [UUID]) { mutate { try $0.setUserDate(date, itemIDs: items) } }
+    func saveAudience(adding: [UUID], removing: [UUID], items: [UUID]) throws {
+        guard let catalog else { throw CocoaError(.fileWriteUnknown) }
+        guard !adding.isEmpty || !removing.isEmpty else { return }
+        try catalog.updateAudience(adding: adding, removing: removing, on: items)
+        revision += 1
+    }
+
     func saveEntityTags(adding: [String], removing: [UUID], items: [UUID]) throws {
         guard let catalog else { throw CocoaError(.fileWriteUnknown) }
         guard !adding.isEmpty || !removing.isEmpty else { return }
@@ -309,18 +316,34 @@ struct EntityLibraryTag: Identifiable {
     }
 }
 
+enum MediaAssociation {
+    case tags, audience
+
+    var title: String { self == .tags ? "Tags" : "Audience" }
+
+    func id(for tag: EntityLibraryTag, in group: PreviewGroup) -> UUID {
+        self == .tags ? tag.catalogID(in: group) : tag.id
+    }
+
+    func ids(in detail: ItemDetail) -> Set<UUID> {
+        self == .tags ? Set(detail.tags.map(\.id)) : detail.audienceIDs
+    }
+}
+
 struct EntityTagPicker: View {
     @EnvironmentObject private var entities: EntityStore
     let group: PreviewGroup
+    var association: MediaAssociation = .tags
     let selected: Set<UUID>
     let onChange: (EntityLibraryTag, Bool) -> Void
     @State private var category: EntityLibraryTag.Category = .family
 
     var body: some View {
         List {
-            Picker("Tag category", selection: $category) {
-                ForEach(EntityLibraryTag.Category.allCases, id: \.self) { category in
-                    Text(category.rawValue).tag(category)
+            Picker("Category", selection: $category) {
+                ForEach(association == .tags ? EntityLibraryTag.Category.allCases : [.family, .person], id: \.self) { category in
+                    Text(association == .tags ? category.rawValue : (category == .family ? "Families" : "People"))
+                        .tag(category)
                 }
             }
             .pickerStyle(.segmented)
@@ -332,12 +355,12 @@ struct EntityTagPicker: View {
             }
             ForEach(tags) { tag in
                 Toggle(tag.label, isOn: Binding(
-                    get: { selected.contains(tag.catalogID(in: group)) },
+                    get: { selected.contains(association.id(for: tag, in: group)) },
                     set: { onChange(tag, $0) }
                 ))
             }
         }
-        .navigationTitle("Tags")
+        .navigationTitle(association.title)
     }
 }
 
@@ -345,6 +368,7 @@ struct LibraryTagEditor: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var library: GroupLibrary
     let itemIDs: [UUID]
+    var association: MediaAssociation = .tags
     @State private var initialSelection: Set<UUID> = []
     @State private var selection: Set<UUID> = []
     @State private var pendingAdditions: [UUID: String] = [:]
@@ -353,8 +377,8 @@ struct LibraryTagEditor: View {
 
     var body: some View {
         NavigationStack {
-            EntityTagPicker(group: library.group, selected: selection) { tag, enabled in
-                let id = tag.catalogID(in: library.group)
+            EntityTagPicker(group: library.group, association: association, selected: selection) { tag, enabled in
+                let id = association.id(for: tag, in: library.group)
                 if enabled {
                     selection.insert(id)
                     if !initialSelection.contains(id) { pendingAdditions[id] = tag.storageName }
@@ -368,9 +392,14 @@ struct LibraryTagEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         do {
-                            try library.saveEntityTags(adding: Array(pendingAdditions.values),
-                                                       removing: Array(initialSelection.subtracting(selection)),
-                                                       items: itemIDs)
+                            let removals = Array(initialSelection.subtracting(selection))
+                            if association == .audience {
+                                try library.saveAudience(adding: Array(selection.subtracting(initialSelection)),
+                                                         removing: removals, items: itemIDs)
+                            } else {
+                                try library.saveEntityTags(adding: Array(pendingAdditions.values),
+                                                           removing: removals, items: itemIDs)
+                            }
                             dismiss()
                         } catch {
                             self.error = error.localizedDescription
@@ -382,11 +411,11 @@ struct LibraryTagEditor: View {
         .onAppear {
             guard !didLoad else { return }
             didLoad = true
-            let tagSets = itemIDs.map { id in Set(library.detail(id)?.tags.map(\.id) ?? []) }
+            let tagSets = itemIDs.map { id in library.detail(id).map { association.ids(in: $0) } ?? [] }
             initialSelection = tagSets.dropFirst().reduce(tagSets.first ?? []) { $0.intersection($1) }
             selection = initialSelection
         }
-        .alert("Couldn’t update tags", isPresented: Binding(
+        .alert("Couldn’t save changes", isPresented: Binding(
             get: { error != nil }, set: { if !$0 { error = nil } }
         )) {
             Button("OK", role: .cancel) {}
@@ -400,14 +429,21 @@ struct LibraryItemTagSection: View {
     @EnvironmentObject private var entities: EntityStore
     let library: GroupLibrary
     let tagIDs: Set<UUID>
+    var association: MediaAssociation = .tags
     let edit: () -> Void
 
     var body: some View {
-        Section("Tags") {
-            ForEach(entities.libraryTags.filter { tagIDs.contains($0.catalogID(in: library.group)) }) { tag in
-                LabeledContent(tag.category.rawValue, value: tag.label)
+        Section(association.title) {
+            ForEach(entities.libraryTags.filter {
+                (association == .tags || $0.category != .event) && tagIDs.contains(association.id(for: $0, in: library.group))
+            }) { tag in
+                if association == .audience {
+                    Label(tag.label, systemImage: tag.category == .family ? "person.2" : "person")
+                } else {
+                    LabeledContent(tag.category.rawValue, value: tag.label)
+                }
             }
-            Button("Edit tags", action: edit)
+            Button(association == .tags ? "Edit tags" : "Edit audience", action: edit)
         }
     }
 }
@@ -437,5 +473,61 @@ struct LibraryFilterSheet: View {
                     }
                 }
         }
+    }
+}
+
+
+struct MediaDateSection: View {
+    let detail: ItemDetail
+    let save: (DateSpec?) -> Void
+
+    var body: some View {
+        Section("Date") {
+            LabeledContent("File Date", value: detail.fileDate?.displayText(in: .current) ?? "Unknown")
+            LabeledContent("Date", value: detail.effectiveDate?.displayText(in: .current) ?? detail.summary.dateText)
+            DateEditor(initial: detail.effectiveDate, onSave: save)
+            if detail.summary.needsDateReview {
+                Text("This date needs a closer look.").font(.footnote).foregroundStyle(.secondary)
+            }
+            if !detail.dateConflicts.isEmpty {
+                Text("Conflicting dates: \(detail.dateConflicts.map(\.displayText).joined(separator: ", "))")
+                    .font(.footnote)
+            }
+        }
+    }
+}
+
+struct BatchPhotoInformation: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var library: GroupLibrary
+    let itemIDs: [UUID]
+    @State private var editing: MediaAssociation?
+
+    var body: some View {
+        let details = itemIDs.compactMap { library.detail($0) }
+        NavigationStack {
+            Form {
+                LibraryItemTagSection(library: library, tagIDs: commonIDs(.audience, in: details), association: .audience) {
+                    editing = .audience
+                }
+                LibraryItemTagSection(library: library, tagIDs: commonIDs(.tags, in: details)) {
+                    editing = .tags
+                }
+            }
+            .navigationTitle("Photo information")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } }
+            }
+            .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+                if let editing {
+                    LibraryTagEditor(library: library, itemIDs: itemIDs, association: editing)
+                }
+            }
+        }
+    }
+
+    private func commonIDs(_ association: MediaAssociation, in details: [ItemDetail]) -> Set<UUID> {
+        let sets = details.map { association.ids(in: $0) }
+        return sets.dropFirst().reduce(sets.first ?? []) { $0.intersection($1) }
     }
 }

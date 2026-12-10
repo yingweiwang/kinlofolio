@@ -328,6 +328,8 @@ struct DocumentDetailView: View {
     @State private var showVersionImporter = false
     @State private var exporting = false
     @State private var editingTags = false
+    @State private var editingAudience = false
+    @State private var showInformation = false
 
     private var detail: ItemDetail? { library.detail(itemID) }
 
@@ -338,6 +340,10 @@ struct DocumentDetailView: View {
             } else {
                 ContentUnavailableView("Document unavailable", systemImage: "doc")
             }
+        }
+        .onChange(of: itemID) { _, _ in showInformation = false }
+        .sheet(isPresented: $editingAudience) {
+            LibraryTagEditor(library: library, itemIDs: [itemID], association: .audience)
         }
         .sheet(isPresented: $editingTags) {
             LibraryTagEditor(library: library, itemIDs: [itemID])
@@ -357,8 +363,18 @@ struct DocumentDetailView: View {
                     }
                     .accessibilityLabel(detail.summary.favorite ? "Unfavourite" : "Favourite")
                 }
-                ToolbarItem(placement: .topBarTrailing) { Button("Export") { exporting = true } }
-                ToolbarItem(placement: .topBarTrailing) { Button("Add version") { showVersionImporter = true } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Document actions", systemImage: "ellipsis.circle") {
+                        Button("Export") { exporting = true }
+                        Button("Add version") { showVersionImporter = true }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showInformation.toggle() } label: {
+                        Image(systemName: showInformation ? "info.circle.fill" : "info.circle")
+                    }
+                    .accessibilityLabel(showInformation ? "Hide details" : "Show details")
+                }
             }
             .fileImporter(isPresented: $showVersionImporter, allowedContentTypes: [.data]) { result in
                 if case .success(let url) = result, url.startAccessingSecurityScopedResource() {
@@ -375,7 +391,9 @@ struct DocumentDetailView: View {
 
     private func documentLayout(_ detail: ItemDetail) -> some View {
         GeometryReader { geo in
-            if geo.size.width >= 760 {
+            if !showInformation {
+                ScrollView { preview(detail).frame(maxWidth: .infinity).padding(16) }
+            } else if geo.size.width >= 760 {
                 HStack(spacing: 0) {
                     ScrollView {
                         preview(detail)
@@ -419,9 +437,10 @@ struct DocumentDetailView: View {
                         .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
                 }
             }
+            LibraryItemTagSection(library: library, tagIDs: detail.audienceIDs, association: .audience) {
+                editingAudience = true
+            }
             Section {
-                LabeledContent("Audience", value: audience)
-                LabeledContent("Date", value: detail.effectiveDate?.displayText(in: .current) ?? detail.summary.dateText)
                 if let type = detail.documentType { LabeledContent("Type", value: type) }
                 if let expires = detail.expires { LabeledContent("Expires", value: expires.displayText) }
                 if detail.versions.filter(\.isHead).count > 1 {
@@ -431,11 +450,6 @@ struct DocumentDetailView: View {
                 ForEach(detail.versions) { version in
                     Text("Version \(version.versionNo)\(version.isHead ? " · current" : "") · \(version.byteCount) bytes")
                         .font(.caption)
-                }
-            }
-            Section("Date") {
-                DateEditor(initial: detail.userDate ?? detail.effectiveDate) { spec in
-                    library.setUserDate(spec, items: [itemID])
                 }
             }
             Section("Scanned text") {
@@ -448,6 +462,7 @@ struct DocumentDetailView: View {
             LibraryItemTagSection(library: library, tagIDs: Set(detail.tags.map(\.id))) {
                 editingTags = true
             }
+            MediaDateSection(detail: detail) { library.setUserDate($0, items: [itemID]) }
             Section {
                 if detail.summary.visible {
                     Button("Delete", role: .destructive) { library.tombstone([itemID]) }

@@ -138,6 +138,10 @@ final class KinlofolioUITests: XCTestCase {
 
         app.launchArguments = ["-KFTab", "documents", "-KFOpenFirst"]
         app.launch()
+        let information = app.buttons["Show details"]
+        XCTAssertTrue(information.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["Edit tags"].exists)
+        information.tap()
         let edit = app.buttons["Edit tags"]
         for _ in 0..<8 where !edit.isHittable { app.swipeUp() }
         XCTAssertTrue(edit.isHittable)
@@ -155,6 +159,24 @@ final class KinlofolioUITests: XCTestCase {
         XCTAssertEqual(tag.value as? String, "0")
         picker.buttons["Done"].tap()
         XCTAssertTrue(picker.waitForNonExistence(timeout: 10))
+    }
+
+    func testMemoriesBatchInformationClosesSelection() {
+        let app = launch(arguments: ["-KFTab", "memories"])
+        let photo = app.descendants(matching: .any).matching(identifier: "memory.photo").firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["Selected photo information"].exists)
+        app.buttons["Library options"].tap()
+        app.buttons["Select"].tap()
+        let done = app.navigationBars.buttons["Done"]
+        XCTAssertTrue(done.exists)
+        photo.tap()
+        app.buttons["Selected photo information"].tap()
+        XCTAssertTrue(app.buttons["Edit audience"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Edit tags"].exists)
+        app.navigationBars.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Library options"].waitForExistence(timeout: 10))
+        XCTAssertFalse(done.exists)
     }
 
     func testMemoriesGrid() {

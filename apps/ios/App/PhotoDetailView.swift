@@ -14,6 +14,7 @@ struct PhotoDetailView: View {
     @State private var caption = ""
     @State private var exporting = false
     @State private var editingTags = false
+    @State private var editingAudience = false
 
     private var detail: ItemDetail? { library.detail(itemID) }
 
@@ -35,6 +36,9 @@ struct PhotoDetailView: View {
         .onChange(of: itemID) { _, _ in caption = library.detail(itemID)?.summary.caption ?? "" }
         .sheet(isPresented: $editingTags) {
             LibraryTagEditor(library: library, itemIDs: [itemID])
+        }
+        .sheet(isPresented: $editingAudience) {
+            LibraryTagEditor(library: library, itemIDs: [itemID], association: .audience)
         }
     }
 
@@ -115,32 +119,17 @@ struct PhotoDetailView: View {
                         .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
                 }
             }
-            Section {
-                LabeledContent("Audience", value: audience)
-                LabeledContent("Date", value: detail.effectiveDate?.displayText(in: .current) ?? detail.summary.dateText)
-                if let origin = detail.effectiveDate?.origin {
-                    LabeledContent("Date from", value: origin.rawValue)
-                }
-                if detail.summary.needsDateReview {
-                    Text("This date needs a closer look.").font(.footnote).foregroundStyle(.secondary)
-                }
-                if !detail.dateConflicts.isEmpty {
-                    Text("Conflicting dates: \(detail.dateConflicts.map(\.displayText).joined(separator: ", "))")
-                        .font(.footnote)
-                }
+            LibraryItemTagSection(library: library, tagIDs: detail.audienceIDs, association: .audience) {
+                editingAudience = true
+            }
+            LibraryItemTagSection(library: library, tagIDs: Set(detail.tags.map(\.id))) {
+                editingTags = true
             }
             Section("Caption") {
                 TextField("Caption", text: $caption, axis: .vertical)
                 Button("Save caption") { library.setCaption(caption, item: itemID) }
             }
-            LibraryItemTagSection(library: library, tagIDs: Set(detail.tags.map(\.id))) {
-                editingTags = true
-            }
-            Section("Date") {
-                DateEditor(initial: detail.userDate ?? detail.effectiveDate) { spec in
-                    library.setUserDate(spec, items: [itemID])
-                }
-            }
+            MediaDateSection(detail: detail) { library.setUserDate($0, items: [itemID]) }
             if !detail.places.isEmpty {
                 Section("Places") { ForEach(detail.places) { Text($0.name) } }
             }
@@ -178,7 +167,7 @@ struct PhotoBrowser: View {
         self.showsClose = showsClose
         self.onClose = onClose
         _currentID = State(initialValue: itemID)
-        _showInspector = State(initialValue: true)
+        _showInspector = State(initialValue: false)
     }
 
     private var wide: Bool { horizontalSize == .regular }

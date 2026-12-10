@@ -40,6 +40,7 @@ public enum ItemField {
 
 public enum MembershipSet {
     public static let tags = "tags"
+    public static let audience = "audience"
     public static let albums = "albums"
     public static let places = "places"
 }

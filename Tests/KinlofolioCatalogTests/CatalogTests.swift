@@ -70,6 +70,31 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(filtered.map(\.id), [tagged])
     }
 
+    func testFileDateAndAudienceRemainIndependentFromEditsAndTags() throws {
+        let catalog = try makeCatalog()
+        defer { remove(catalog) }
+        let fileDate = try XCTUnwrap(DateSpec.day(year: 2020, month: 5, day: 3, origin: .exif))
+        let photo = try importPhoto(catalog, caption: "Portrait", captured: fileDate, bytes: Data("portrait".utf8))
+        let tagID = try catalog.addTag(named: "Portrait", kind: .general, to: [photo])
+        let personID = UUID()
+        try catalog.updateAudience(adding: [personID], removing: [], on: [photo])
+        let editedDate = try XCTUnwrap(DateSpec.day(year: 2021, month: 2, day: 4))
+        try catalog.setUserDate(editedDate, itemIDs: [photo])
+
+        let edited = try XCTUnwrap(catalog.detail(photo))
+        XCTAssertEqual(edited.fileDate, fileDate)
+        XCTAssertEqual(edited.effectiveDate, editedDate)
+        XCTAssertEqual(edited.audienceIDs, [personID])
+        XCTAssertEqual(edited.tags.map(\.id), [tagID])
+
+        try catalog.updateAudience(adding: [], removing: [personID], on: [photo])
+        try catalog.setUserDate(nil, itemIDs: [photo])
+        let reset = try XCTUnwrap(catalog.detail(photo))
+        XCTAssertTrue(reset.audienceIDs.isEmpty)
+        XCTAssertEqual(reset.tags.map(\.id), [tagID])
+        XCTAssertEqual(reset.effectiveDate, fileDate)
+    }
+
     func testAlbumsPlacesFoldersVersionsOCRAndTrash() throws {
         let catalog = try makeCatalog()
         defer { remove(catalog) }

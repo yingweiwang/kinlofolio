@@ -83,7 +83,10 @@ extension Catalog {
             versions: versions, folderName: facts.folderName, documentType: preferredString(facts.docType),
             issuer: preferredString(facts.issuer), expires: preferredDate(facts.expires), gpsLatitude: facts.gpsLatitude,
             gpsLongitude: facts.gpsLongitude, camera: facts.camera, lens: facts.lens, sha256Hex: facts.sha256,
-            places: places, width: facts.width, height: facts.height
+            places: places, width: facts.width, height: facts.height,
+            fileDate: EffectiveDate.choose(user: nil, exif: facts.captured, xmp: nil,
+                                           filename: facts.filenameDate, fileTime: nil, importTime: facts.importDate),
+            audienceIDs: try loadSet(itemID: id, set: MembershipSet.audience).members
         )
     }
 

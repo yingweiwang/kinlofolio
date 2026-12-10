@@ -21,7 +21,7 @@ struct MemoriesTab: View {
     @State private var densityDelta = 0
     @State private var topPhotoID: UUID?
     @State private var showFilters = false
-    @State private var showTagSheet = false
+    @State private var showBatchInformation = false
     @State private var showDateSheet = false
     @State private var showPhotos = false
     @State private var showCamera = false
@@ -120,7 +120,9 @@ struct MemoriesTab: View {
         .searchable(text: $search, prompt: "Search photos, tags, captions")
         .toolbar { galleryToolbar }
         .sheet(isPresented: $showFilters) { filterSheet }
-        .sheet(isPresented: $showTagSheet) { tagSheet }
+        .sheet(isPresented: $showBatchInformation, onDismiss: finishSelection) {
+            BatchPhotoInformation(library: library, itemIDs: Array(picked))
+        }
         .sheet(isPresented: $showDateSheet) { dateSheet }
         .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 40, matching: .images)
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
@@ -334,22 +336,24 @@ struct MemoriesTab: View {
             .disabled(importing)
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Menu("Library options", systemImage: "ellipsis.circle") {
-                Menu("Grid", systemImage: "square.grid.3x3") {
-                    Button("Larger") { densityDelta = max(-3, densityDelta - 1) }
-                    Button("Smaller") { densityDelta = min(3, densityDelta + 1) }
-                }
-                Button("Sort and filter", systemImage: "line.3.horizontal.decrease.circle") { showFilters = true }
-                Button(multiSelect ? "Done selecting" : "Select", systemImage: "checkmark.circle") {
-                    multiSelect.toggle()
-                    if !multiSelect { picked.removeAll() }
+            if multiSelect {
+                Button("Done", action: finishSelection)
+            } else {
+                Menu("Library options", systemImage: "ellipsis.circle") {
+                    Menu("Grid", systemImage: "square.grid.3x3") {
+                        Button("Larger") { densityDelta = max(-3, densityDelta - 1) }
+                        Button("Smaller") { densityDelta = min(3, densityDelta + 1) }
+                    }
+                    Button("Sort and filter", systemImage: "line.3.horizontal.decrease.circle") { showFilters = true }
+                    Button("Select", systemImage: "checkmark.circle") { multiSelect = true }
                 }
             }
         }
         AppSettingsToolbar(open: openSettings)
         if multiSelect && !picked.isEmpty {
             ToolbarItemGroup(placement: .bottomBar) {
-                Button("Tag") { showTagSheet = true }
+                Button("Selected photo information", systemImage: "info.circle") { showBatchInformation = true }
+                    .labelStyle(.iconOnly)
                 Button("Date") { showDateSheet = true }
                 Button("Favourite") { library.setFavorite(true, items: Array(picked)) }
                 if browse == .trash {
@@ -365,8 +369,9 @@ struct MemoriesTab: View {
         LibraryFilterSheet(filters: $filters, group: group)
     }
 
-    private var tagSheet: some View {
-        LibraryTagEditor(library: library, itemIDs: Array(picked))
+    private func finishSelection() {
+        multiSelect = false
+        picked.removeAll()
     }
 
     private var dateSheet: some View {

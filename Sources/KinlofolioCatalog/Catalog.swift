@@ -118,6 +118,20 @@ public final class Catalog {
         return tagID
     }
 
+    public func updateAudience(adding personOrFamilyIDs: [UUID], removing removedIDs: [UUID], on itemIDs: [UUID]) throws {
+        let batch = UUID()
+        try db.transaction {
+            for itemID in itemIDs where try itemExists(itemID) {
+                for id in removedIDs {
+                    try removeMembership(itemID: itemID, set: MembershipSet.audience, element: id, batch: batch)
+                }
+                for id in personOrFamilyIDs {
+                    try addMembership(itemID: itemID, set: MembershipSet.audience, element: id, batch: batch)
+                }
+            }
+        }
+    }
+
     public func updateTags(adding names: [String], removing tagIDs: [UUID], on itemIDs: [UUID]) throws {
         let batch = UUID()
         try db.transaction {

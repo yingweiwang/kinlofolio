@@ -60,6 +60,7 @@ struct DateEditor: View {
                 Button("Save date") { onSave(built) }.disabled(built == nil)
                 Button("Clear") { onSave(nil) }
             }
+            .buttonStyle(.borderless)
         }
     }
 

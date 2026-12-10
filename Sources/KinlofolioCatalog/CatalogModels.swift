@@ -100,6 +100,8 @@ public struct ItemDetail: Equatable, Sendable {
     public var capturedDate: DateSpec?
     public var filenameDate: DateSpec?
     public var effectiveDate: DateSpec?
+    public var fileDate: DateSpec?
+    public var audienceIDs: Set<UUID>
     public var dateConflicts: [DateSpec]
     public var titleConflicts: [String]
     public var tags: [TagRecord]
@@ -124,12 +126,14 @@ public struct ItemDetail: Equatable, Sendable {
                 suggestedTags: [String], ocrText: String?, versions: [VersionRecord], folderName: String?,
                 documentType: String?, issuer: String?, expires: DateSpec?, gpsLatitude: Double?,
                 gpsLongitude: Double?, camera: String?, lens: String?, sha256Hex: String, places: [PlaceRecord],
-                width: Int?, height: Int?) {
+                width: Int?, height: Int?, fileDate: DateSpec? = nil, audienceIDs: Set<UUID> = []) {
         self.summary = summary
         self.userDate = userDate
         self.capturedDate = capturedDate
         self.filenameDate = filenameDate
         self.effectiveDate = effectiveDate
+        self.fileDate = fileDate
+        self.audienceIDs = audienceIDs
         self.dateConflicts = dateConflicts
         self.titleConflicts = titleConflicts
         self.tags = tags
