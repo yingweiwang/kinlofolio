@@ -159,13 +159,6 @@ struct MemoriesTab: View {
         GeometryReader { geo in
             let count = columnCount(for: geo.size.width)
             ScrollView(.vertical) {
-                Text(group.audience)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .padding(.bottom, 4)
                 if sectionGrain == .flat {
                     continuousGrid(count: count)
                 } else {
