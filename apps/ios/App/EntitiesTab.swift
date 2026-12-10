@@ -47,7 +47,6 @@ private struct EventRecord: Codable, Identifiable {
 
     var note: String?
 
-    var title: String { alias.isEmpty ? description : alias }
 }
 
 private struct EventFamily: Codable, Hashable {
@@ -391,7 +390,7 @@ struct EventTimelineTab: View {
 
     private var events: [EventRecord] {
         store.records.events.sorted {
-            entityOrder($0.date.value, $1.date.value, $0.title, $1.title, $0.id, $1.id)
+            entityOrder($0.date.value, $1.date.value, $0.description, $1.description, $0.id, $1.id)
         }
     }
 
@@ -406,7 +405,7 @@ struct EventTimelineTab: View {
                 ForEach(events) { event in
                     NavigationLink(value: event.id) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(event.title).lineLimit(2)
+                            Text(event.description).lineLimit(2)
                             if let value = event.date.value {
                                 Text((event.date.accurate ? "" : "≈ ") + entityDateFormat.format(value))
                                     .font(.subheadline).foregroundStyle(.secondary)
@@ -430,10 +429,11 @@ struct EventTimelineTab: View {
                 if let event = store.records.events.first(where: { $0.id == id }) {
                     let familyIDs = linkedFamilies(event.id)
                     let personIDs = linkedPeople(event.id)
-                    EntityInformation(title: event.alias.isEmpty ? "Event" : event.alias,
+                    EntityInformation(title: event.description,
                                       edit: { editing = event }) {
                         EntityInformationDate(title: "Date", date: event.date)
                         Section("Event description") { Text(event.description) }
+                        EntityInformationField(title: "Alias", value: event.alias)
                         if let note = event.note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Section("Note") { Text(note) }
                         }

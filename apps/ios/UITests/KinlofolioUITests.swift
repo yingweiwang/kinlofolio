@@ -102,17 +102,19 @@ final class KinlofolioUITests: XCTestCase {
         let input = app.descendants(matching: .any)["event.description"]
         XCTAssertTrue(input.waitForExistence(timeout: 10))
         input.tap()
-        input.typeText("Test event description")
-        let alias = "Test event \(UUID().uuidString.prefix(6))"
+        let description = "Test event \(UUID().uuidString.prefix(6))"
+        input.typeText(description)
+        let alias = "Test alias \(UUID().uuidString.prefix(6))"
         app.textFields["Alias"].tap()
         app.textFields["Alias"].typeText(alias)
         let note = app.descendants(matching: .any)["event.note"]
         note.tap()
         note.typeText("Test event note")
         app.navigationBars.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts[alias].waitForExistence(timeout: 10))
-        app.staticTexts[alias].tap()
-        XCTAssertTrue(app.staticTexts["Test event description"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts[description].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts[alias].exists)
+        app.staticTexts[description].tap()
+        XCTAssertTrue(app.navigationBars[description].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Test event note"].exists)
         app.buttons["Edit"].tap()
         let delete = app.buttons["Delete event"]
@@ -120,7 +122,7 @@ final class KinlofolioUITests: XCTestCase {
         delete.tap()
         app.alerts.buttons["Delete event"].tap()
         XCTAssertTrue(app.navigationBars["Timeline"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts[alias].exists)
+        XCTAssertFalse(app.staticTexts[description].exists)
     }
 
     func testMemoriesGrid() {
