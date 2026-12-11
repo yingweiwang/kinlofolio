@@ -48,6 +48,7 @@ private struct HouseRecord: Codable, Identifiable {
     var moveIn = EntityDate()
     var status: Status = .holding
     var moveOut = EntityDate()
+    var tagIDs: Set<UUID>?
 }
 
 private struct FamilyMembership: Codable, Hashable {
@@ -217,6 +218,7 @@ final class EntityStore: ObservableObject {
     func deletePerson(_ id: UUID) throws {
         try update { records in
             records.people.removeAll { $0.id == id }
+            for index in records.houses.indices { records.houses[index].tagIDs?.remove(id) }
             records.eventPeople = records.eventPeople.filter { $0.personID != id }
             for index in records.families.indices where records.families[index].headID == id {
                 records.families[index].headID = nil
@@ -228,6 +230,7 @@ final class EntityStore: ObservableObject {
     func deleteFamily(_ id: UUID) throws {
         try update { records in
             records.families.removeAll { $0.id == id }
+            for index in records.houses.indices { records.houses[index].tagIDs?.remove(id) }
             records.eventFamilies = records.eventFamilies.filter { $0.familyID != id }
             records.memberships = records.memberships.filter { $0.familyID != id }
         }
@@ -365,7 +368,7 @@ struct EntitiesTab: View {
                         if path.last == .family(record.id) { path.removeLast() }
                     })
                 case .house(let record):
-                    HouseEditor(record: record, isNew: !store.records.houses.contains { $0.id == record.id },
+                    HouseEditor(record: record, tags: houseTagChoices, isNew: !store.records.houses.contains { $0.id == record.id },
                                 save: {
                         try store.save($0)
                         category = .houses
@@ -412,6 +415,11 @@ struct EntitiesTab: View {
         .overlay {
             if sortedFamilies.isEmpty { ContentUnavailableView("No families", systemImage: "person.2") }
         }
+    }
+
+    private var houseTagChoices: [EntityLibraryTag] {
+        store.libraryTags.filter { $0.category == .person || $0.category == .family }
+            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
     }
 
     private var housesList: some View {
@@ -492,6 +500,15 @@ struct EntitiesTab: View {
                     EntityInformationDate(title: "Move-in Date", date: house.moveIn)
                     if house.status == .noLongerHolding {
                         EntityInformationDate(title: "Move-out Date", date: house.moveOut)
+                    }
+                    let applied = houseTagChoices.filter { house.tagIDs?.contains($0.id) == true }
+                    ForEach([EntityLibraryTag.Category.person, .family], id: \.self) { category in
+                        let tags = applied.filter { $0.category == category }
+                        if !tags.isEmpty {
+                            Section(category.rawValue + "s") {
+                                ForEach(tags) { Text($0.label) }
+                            }
+                        }
                     }
                 }
             }
@@ -860,12 +877,14 @@ private struct FamilyEditor: View {
 private struct HouseEditor: View {
     @State var record: HouseRecord
     @State private var sizeText: String
+    let tags: [EntityLibraryTag]
     let isNew: Bool
     let save: (HouseRecord) throws -> Void
 
-    init(record: HouseRecord, isNew: Bool, save: @escaping (HouseRecord) throws -> Void) {
+    init(record: HouseRecord, tags: [EntityLibraryTag], isNew: Bool, save: @escaping (HouseRecord) throws -> Void) {
         _record = State(initialValue: record)
         _sizeText = State(initialValue: record.size?.formatted(.number.grouping(.never).precision(.significantDigits(1...17))) ?? "")
+        self.tags = tags
         self.isNew = isNew
         self.save = save
     }
@@ -903,6 +922,26 @@ private struct HouseEditor: View {
             EntityDateFields(title: "Move-in Date", date: $record.moveIn)
             if record.status == .noLongerHolding {
                 EntityDateFields(title: "Move-out Date", date: $record.moveOut)
+            }
+            ForEach([EntityLibraryTag.Category.person, .family], id: \.self) { category in
+                Section(category.rawValue + "s") {
+                    let choices = tags.filter { $0.category == category }
+                    if choices.isEmpty {
+                        Text(category == .person ? "No people yet" : "No families yet")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(choices) { tag in
+                        Toggle(tag.label, isOn: Binding(
+                            get: { record.tagIDs?.contains(tag.id) == true },
+                            set: { enabled in
+                                var selection = record.tagIDs ?? []
+                                if enabled { selection.insert(tag.id) }
+                                else { selection.remove(tag.id) }
+                                record.tagIDs = selection
+                            }
+                        ))
+                    }
+                }
             }
             EntityIdentifier(id: record.id)
         }
