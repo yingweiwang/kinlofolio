@@ -125,7 +125,8 @@ final class KinlofolioUITests: XCTestCase {
         app.buttons["House tag"].tap()
         let tag = app.switches[house]
         XCTAssertTrue(tag.waitForExistence(timeout: 5))
-        tag.tap()
+        tag.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        XCTAssertEqual(tag.value as? String, "1")
         app.navigationBars["Tags"].buttons["Done"].tap()
         app.buttons["Edit tags"].tap()
         app.buttons["House tag"].tap()
