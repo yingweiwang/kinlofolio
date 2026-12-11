@@ -19,10 +19,11 @@ final class SQLiteConnection {
     private var statements: [String: OpaquePointer] = [:]
     private var depth = 0
 
-    init(path: String) throws {
-        let flags = SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX
+    init(path: String, readOnly: Bool = false) throws {
+        let flags = (readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE) | SQLITE_OPEN_FULLMUTEX
         let rc = sqlite3_open_v2(path, &handle, flags, nil)
         if rc != SQLITE_OK {
+            sqlite3_close(handle)
             throw LibraryError("unable to open catalog (\(rc))")
         }
     }

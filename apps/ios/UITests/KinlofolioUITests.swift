@@ -26,6 +26,42 @@ final class KinlofolioUITests: XCTestCase {
         }
     }
 
+    func testDatabaseBackupAndRestoreThroughFiles() {
+        let app = launch(arguments: ["-KFTab", "settings"])
+        let backup = app.buttons["Database Backup"]
+        XCTAssertTrue(backup.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Database Restore"].exists)
+        backup.tap()
+        let name = app.alerts["Name your backup"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        let filename = name.textFields["Filename"]
+        XCTAssertTrue((filename.value as? String)?.hasPrefix("Kinlofolio Backup ") == true)
+        let suffix = String(UUID().uuidString.prefix(8))
+        filename.tap()
+        filename.typeText(suffix)
+        name.buttons["Continue"].tap()
+        let save = app.buttons["Save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 20))
+        if !save.isEnabled {
+            app.staticTexts["On My iPhone"].firstMatch.tap()
+        }
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Backup saved to Files."].waitForExistence(timeout: 15))
+        app.buttons["Database Restore"].tap()
+        let saved = app.cells.matching(NSPredicate(format: "identifier CONTAINS[c] %@", suffix)).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        saved.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        let confirmation = app.buttons["Restore and Replace Database"]
+        guard confirmation.waitForExistence(timeout: 8) else {
+            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+            return XCTFail(app.debugDescription)
+        }
+        confirmation.tap()
+        XCTAssertTrue(app.staticTexts["Database restored."].waitForExistence(timeout: 15))
+    }
+
     func testLocalEntitiesAndFamilyMembershipSurviveRelaunch() {
         let app = launch(arguments: ["-KFTab", "entities"])
         let suffix = UUID().uuidString.prefix(6)

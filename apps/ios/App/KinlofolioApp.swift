@@ -57,6 +57,7 @@ private struct PrototypeHome: View {
     @StateObject private var entityStore = EntityStore()
     @State private var selectedTab = Tab(launch: PreviewLaunch.tab)
     @State private var selectedGroup = "personal"
+    @State private var databaseWorking = false
     @State private var showingSettings = PreviewLaunch.tab == "settings"
     @AppStorage("transport.mode") private var mode = 0
     @AppStorage("transport.lan") private var lan = true
@@ -98,6 +99,7 @@ private struct PrototypeHome: View {
             NavigationStack {
                 Form {
                     AccountSettings(serverAllowed: mode != 2)
+                    DatabaseSettings(libraries: libraries, entities: entityStore, working: $databaseWorking)
                     Section("Transport") {
                         Picker("Mode", selection: $mode) {
                             Text("Automatic").tag(0)
@@ -119,9 +121,11 @@ private struct PrototypeHome: View {
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { showingSettings = false }
+                            .disabled(databaseWorking)
                     }
                 }
             }
+            .interactiveDismissDisabled(databaseWorking)
         }
     }
 
@@ -546,6 +550,7 @@ private struct PairedChatView: View {
     @State private var contactNames: [UUID: String] = [:]
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @State private var databaseWorking = false
     @State private var showingSettings = false
     @State private var deleted = false
     @State private var chat: PairedChatModel

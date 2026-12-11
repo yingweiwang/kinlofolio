@@ -92,11 +92,28 @@ final class EntityStore: ObservableObject {
                                                       in: .userDomainMask, appropriateFor: nil, create: true)
             let url = support.appendingPathComponent("Kinlofolio/Entities.json")
             file = url
-            if FileManager.default.fileExists(atPath: url.path) {
-                records = try JSONDecoder().decode(EntityRecords.self, from: Data(contentsOf: url))
-            }
+            try reloadFromDisk()
         } catch {
             loadError = error.localizedDescription
+        }
+    }
+
+    static func validateBackup(in directory: URL) throws {
+        _ = try readRecords(in: directory)
+    }
+
+    func reloadFromDisk() throws {
+        guard let file else { throw CocoaError(.fileReadUnknown) }
+        records = try Self.readRecords(in: file.deletingLastPathComponent())
+        loadError = nil
+    }
+
+    private static func readRecords(in directory: URL) throws -> EntityRecords {
+        let file = directory.appendingPathComponent("Entities.json")
+        do {
+            return try JSONDecoder().decode(EntityRecords.self, from: Data(contentsOf: file))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return EntityRecords()
         }
     }
 

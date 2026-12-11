@@ -95,6 +95,42 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(reset.effectiveDate, fileDate)
     }
 
+    func testBackupRoundTripPreservesCatalogAndMediaAndRejectsEscapingPaths() throws {
+        let catalog = try makeCatalog()
+        defer { remove(catalog) }
+        let manager = FileManager.default
+        let work = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? manager.removeItem(at: work) }
+        let snapshot = work.appendingPathComponent("snapshot")
+        let group = snapshot.appendingPathComponent(catalog.groupID.storageString)
+        try manager.createDirectory(at: group, withIntermediateDirectories: true)
+        let photo = Data(repeating: 0x4A, count: 1_100_000)
+        let id = try importPhoto(catalog, caption: "In the backup", filename: "photo.jpg", bytes: photo)
+        try catalog.writeBackup(to: group.appendingPathComponent("catalog.sqlite"))
+        try manager.copyItem(at: catalog.directory.appendingPathComponent("objects"),
+                             to: group.appendingPathComponent("objects"))
+        let entities = Data(#"{"people":[],"families":[],"memberships":[]}"#.utf8)
+        try entities.write(to: snapshot.appendingPathComponent("Entities.json"))
+        try catalog.setCaption("Changed after backup", itemID: id)
+
+        let backup = work.appendingPathComponent("backup.kinlofolio")
+        let restored = work.appendingPathComponent("restored")
+        try LibraryBackup.write(snapshot: snapshot, to: backup, groups: [catalog.groupID])
+        try LibraryBackup.unpack(backup, into: restored, groups: [catalog.groupID])
+        let reopened = try Catalog(directory: restored.appendingPathComponent(catalog.groupID.storageString),
+                                   groupID: catalog.groupID, deviceID: catalog.deviceID)
+        let item = try XCTUnwrap(reopened.detail(id)?.summary)
+        XCTAssertEqual(item.caption, "In the backup")
+        XCTAssertEqual(try reopened.bytes(relativePath: XCTUnwrap(item.originalPath)), photo)
+        XCTAssertEqual(try Data(contentsOf: restored.appendingPathComponent("Entities.json")), entities)
+
+        let database = try SQLiteConnection(path: backup.path)
+        try database.run("INSERT INTO backup_file(path) VALUES(?)", [.text("../outside")])
+        XCTAssertThrowsError(try LibraryBackup.unpack(backup, into: work.appendingPathComponent("unsafe"),
+                                                       groups: [catalog.groupID]))
+        XCTAssertFalse(manager.fileExists(atPath: work.appendingPathComponent("outside").path))
+    }
+
     func testRetiringBundledSamplesPreservesImportedPhotos() throws {
         let catalog = try makeCatalog()
         defer { remove(catalog) }

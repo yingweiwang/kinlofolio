@@ -6,6 +6,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B10000000000000000000041 /* DatabaseSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000041 /* DatabaseSettings.swift */; };
 		B10000000000000000000001 /* KinlofolioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* KinlofolioApp.swift */; };
 		B10000000000000000000002 /* LibraryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* LibraryModel.swift */; };
 		AFD43AB44A324707AD22F14A /* EntitiesTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91F0C400CE5F456F88448AE9 /* EntitiesTab.swift */; };
@@ -54,6 +55,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		F10000000000000000000041 /* DatabaseSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseSettings.swift; sourceTree = "<group>"; };
 		F10000000000000000000001 /* KinlofolioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KinlofolioApp.swift; sourceTree = "<group>"; };
 		F10000000000000000000002 /* LibraryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryModel.swift; sourceTree = "<group>"; };
 		91F0C400CE5F456F88448AE9 /* EntitiesTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntitiesTab.swift; sourceTree = "<group>"; };
@@ -170,6 +172,7 @@
 				F10000000000000000000003 /* SampleLibrary.swift */,
 				F10000000000000000000004 /* SyntheticPNG.swift */,
 				F10000000000000000000005 /* MemoriesTab.swift */,
+				F10000000000000000000041 /* DatabaseSettings.swift */,
 				F10000000000000000000006 /* PhotoDetailView.swift */,
 				F10000000000000000000007 /* DateEditor.swift */,
 				F10000000000000000000008 /* DocumentsTab.swift */,
@@ -301,6 +304,7 @@
 				B10000000000000000000003 /* SampleLibrary.swift in Sources */,
 				B10000000000000000000004 /* SyntheticPNG.swift in Sources */,
 				B10000000000000000000005 /* MemoriesTab.swift in Sources */,
+				B10000000000000000000041 /* DatabaseSettings.swift in Sources */,
 				B10000000000000000000006 /* PhotoDetailView.swift in Sources */,
 				B10000000000000000000007 /* DateEditor.swift in Sources */,
 				B10000000000000000000008 /* DocumentsTab.swift in Sources */,

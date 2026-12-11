@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SwiftUI
 import KinlofolioCatalog
@@ -138,6 +139,63 @@ final class LibraryHost: ObservableObject {
         libraries = built
     }
 
+    func snapshot(to directory: URL) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let entities = root.appendingPathComponent("Entities.json")
+        if manager.fileExists(atPath: entities.path) {
+            try manager.copyItem(at: entities, to: directory.appendingPathComponent("Entities.json"))
+        }
+        for library in libraries.values {
+            try library.snapshot(to: directory.appendingPathComponent(library.group.catalogID.storageString))
+        }
+    }
+
+    func restore(from staged: URL, entities: EntityStore) throws {
+        try EntityStore.validateBackup(in: staged)
+        for group in SampleGroups.all {
+            let directory = staged.appendingPathComponent(group.catalogID.storageString)
+            let catalog = try Catalog(directory: directory, groupID: group.catalogID, deviceID: deviceID)
+            _ = try catalog.count(LibraryQuery())
+            _ = try catalog.albums()
+            _ = try catalog.places()
+            _ = try catalog.folders()
+        }
+        var protected = staged
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try protected.setResourceValues(values)
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: staged.path)
+
+        func swap() throws {
+            guard renameatx_np(AT_FDCWD, root.path, AT_FDCWD, staged.path, UInt32(RENAME_SWAP)) == 0 else {
+                let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+                throw POSIXError(code)
+            }
+        }
+
+        for library in libraries.values { library.closeForRestore() }
+        do {
+            try swap()
+        } catch {
+            for library in libraries.values { try? library.reopenAfterRestore(deviceID: deviceID) }
+            throw error
+        }
+
+        do {
+            for library in libraries.values { try library.reopenAfterRestore(deviceID: deviceID) }
+            try entities.reloadFromDisk()
+            ThumbnailCache.images.removeAllObjects()
+        } catch {
+            for library in libraries.values { library.closeForRestore() }
+            do { try swap() }
+            catch { throw DatabaseRecoveryError() }
+            for library in libraries.values { try library.reopenAfterRestore(deviceID: deviceID) }
+            try entities.reloadFromDisk()
+            throw error
+        }
+    }
+
     func library(for group: PreviewGroup) -> GroupLibrary {
         libraries[group.id] ?? libraries[SampleGroups.all[0].id]!
     }
@@ -155,7 +213,7 @@ final class GroupLibrary: ObservableObject {
     @Published var timeline: [TimelineBucket] = []
     @Published var errorMessage: String?
     @Published private(set) var revision = 0
-    private let catalog: Catalog?
+    private var catalog: Catalog?
 
     init(group: PreviewGroup, directory: URL, deviceID: UUID) {
         self.group = group
@@ -181,6 +239,27 @@ final class GroupLibrary: ObservableObject {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func snapshot(to destination: URL) throws {
+        guard let catalog else { throw CocoaError(.fileReadUnknown) }
+        let manager = FileManager.default
+        try manager.createDirectory(at: destination, withIntermediateDirectories: true)
+        try catalog.writeBackup(to: destination.appendingPathComponent("catalog.sqlite"))
+        try manager.copyItem(at: directory.appendingPathComponent("objects"),
+                             to: destination.appendingPathComponent("objects"))
+    }
+
+    func closeForRestore() {
+        catalog = nil
+    }
+
+    func reopenAfterRestore(deviceID: UUID) throws {
+        catalog = try Catalog(directory: directory, groupID: group.catalogID, deviceID: deviceID)
+        try catalog?.retireBundledSamplePhotos()
+        try reloadLists()
+        errorMessage = nil
+        revision += 1
     }
 
     func reloadMemories(text: String, browse: MemoryBrowse, filters: LibraryFilters = LibraryFilters(), matchingTagIDs: [UUID] = []) {
