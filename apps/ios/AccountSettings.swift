@@ -12,7 +12,6 @@ struct AccountSettings: View {
     let serverAllowed: Bool
     let onAccountChange: () -> Void
     @AppStorage(AccountProfile.displayNameKey) private var displayName = ""
-    @State private var showingQR = false
     @State private var confirmingLogout = false
     @State private var apiKey = ""
     @State private var username = ""
@@ -34,8 +33,12 @@ struct AccountSettings: View {
                 Text("Use a name of up to 240 UTF-8 bytes without control characters.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Button("Show my QR code", systemImage: "qrcode") { showingQR = true }
-                .disabled(saved == nil || !serverAllowed)
+            NavigationLink {
+                AccountContactQRView()
+            } label: {
+                Label("Show my QR code", systemImage: "qrcode")
+            }
+            .disabled(saved == nil || !serverAllowed)
             if let saved {
                 LabeledContent("Signed-in account", value: saved.username)
             }
@@ -56,9 +59,6 @@ struct AccountSettings: View {
                     .disabled(working)
             }
             if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
-        }
-        .sheet(isPresented: $showingQR) {
-            AccountContactQRView()
         }
         .alert("Log out?", isPresented: $confirmingLogout) {
             Button("Cancel", role: .cancel) {}
@@ -127,32 +127,28 @@ struct AccountSettings: View {
 }
 
 private struct AccountContactQRView: View {
-    @Environment(\.dismiss) private var dismiss
     @State private var code: ChatQRCode?
     @State private var error: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if let code {
-                    Section {
-                        ChatQRCodeCard(code: code)
-                        Text("Let the person you want to chat with scan this code.")
-                            .font(.footnote)
-                    }
-                } else if let error {
-                    Text(error).foregroundStyle(.secondary)
-                } else {
-                    SwiftUI.ProgressView()
+        Form {
+            if let code {
+                Section {
+                    ChatQRCodeCard(code: code)
+                    Text("Let the person you want to chat with scan this code.")
+                        .font(.footnote)
                 }
+            } else if let error {
+                Text(error).foregroundStyle(.secondary)
+            } else {
+                SwiftUI.ProgressView()
             }
-            .navigationTitle("My QR code")
-            .toolbar { Button("Done") { dismiss() } }
-            .task {
-                do { code = try await PairedChats.contact() }
-                catch {
-                    if !Task.isCancelled { self.error = error.localizedDescription }
-                }
+        }
+        .navigationTitle("My QR code")
+        .task {
+            do { code = try await PairedChats.contact() }
+            catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
             }
         }
     }
