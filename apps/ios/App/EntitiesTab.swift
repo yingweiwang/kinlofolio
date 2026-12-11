@@ -34,6 +34,22 @@ private struct FamilyRecord: Codable, Identifiable {
     var alias = ""
 }
 
+private struct HouseRecord: Codable, Identifiable {
+    enum HoldingType: String, Codable, CaseIterable { case own = "Own", rent = "Rent" }
+    enum Status: String, Codable, CaseIterable { case holding = "Holding", noLongerHolding = "No longer holding" }
+
+    var id = UUID()
+    var name = ""
+    var address = ""
+    var otherName = ""
+    var otherAddress = ""
+    var size: Double?
+    var holdingType: HoldingType = .own
+    var moveIn = EntityDate()
+    var status: Status = .holding
+    var moveOut = EntityDate()
+}
+
 private struct FamilyMembership: Codable, Hashable {
     let personID: UUID
     let familyID: UUID
@@ -62,6 +78,7 @@ private struct EventPerson: Codable, Hashable {
 private struct EntityRecords: Codable {
     var people: [PersonRecord] = []
     var families: [FamilyRecord] = []
+    var houses: [HouseRecord] = []
     var memberships: Set<FamilyMembership> = []
     var events: [EventRecord] = []
     var eventFamilies: Set<EventFamily> = []
@@ -73,6 +90,7 @@ private struct EntityRecords: Codable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         people = try values.decode([PersonRecord].self, forKey: .people)
         families = try values.decode([FamilyRecord].self, forKey: .families)
+        houses = try values.decodeIfPresent([HouseRecord].self, forKey: .houses) ?? []
         memberships = try values.decode(Set<FamilyMembership>.self, forKey: .memberships)
         events = try values.decodeIfPresent([EventRecord].self, forKey: .events) ?? []
         eventFamilies = try values.decodeIfPresent(Set<EventFamily>.self, forKey: .eventFamilies) ?? []
@@ -216,10 +234,30 @@ final class EntityStore: ObservableObject {
         if defaultAudienceFamilyID == id { defaultAudienceFamilyID = nil }
     }
 
+    fileprivate func save(_ house: HouseRecord) throws {
+        try update { records in
+            if let index = records.houses.firstIndex(where: { $0.id == house.id }) {
+                records.houses[index] = house
+            } else {
+                records.houses.append(house)
+            }
+        }
+    }
+
     var libraryTags: [EntityLibraryTag] {
-        records.families.map { .init(id: $0.id, category: .family, alias: $0.alias, fallback: $0.name) }
-        + records.people.map { .init(id: $0.id, category: .person, alias: $0.alias, fallback: $0.name) }
-        + records.events.map { .init(id: $0.id, category: .event, alias: $0.alias, fallback: $0.description) }
+        let families = records.families.map {
+            EntityLibraryTag(id: $0.id, category: .family, alias: $0.alias, fallback: $0.name)
+        }
+        let people = records.people.map {
+            EntityLibraryTag(id: $0.id, category: .person, alias: $0.alias, fallback: $0.name)
+        }
+        let events = records.events.map {
+            EntityLibraryTag(id: $0.id, category: .event, alias: $0.alias, fallback: $0.description)
+        }
+        let houses = records.houses.map {
+            EntityLibraryTag(id: $0.id, category: .house, alias: "", fallback: $0.name)
+        }
+        return families + people + events + houses
     }
 
     func matchingLibraryTagIDs(_ search: String, in group: PreviewGroup) -> [UUID] {
@@ -239,19 +277,20 @@ final class EntityStore: ObservableObject {
 }
 
 struct EntitiesTab: View {
-    private enum Category: String, CaseIterable { case people = "People", families = "Families" }
+    private enum Category: String, CaseIterable { case people = "People", families = "Families", houses = "Houses" }
 
     private enum Detail: Hashable {
-        case person(UUID), family(UUID)
+        case person(UUID), family(UUID), house(UUID)
     }
 
     private enum Editor: Identifiable {
-        case person(PersonRecord), family(FamilyRecord), membership
+        case person(PersonRecord), family(FamilyRecord), house(HouseRecord), membership
 
         var id: String {
             switch self {
             case .person(let person): return person.id.uuidString
             case .family(let family): return family.id.uuidString
+            case .house(let house): return house.id.uuidString
             case .membership: return "membership"
             }
         }
@@ -278,10 +317,12 @@ struct EntitiesTab: View {
                 if let error = store.loadError {
                     ContentUnavailableView("Couldn’t load entities", systemImage: "exclamationmark.circle",
                                            description: Text(error))
-                } else if category == .people {
-                    peopleList
                 } else {
-                    familiesList
+                    switch category {
+                    case .people: peopleList
+                    case .families: familiesList
+                    case .houses: housesList
+                    }
                 }
             }
             .navigationTitle("Entities")
@@ -290,6 +331,7 @@ struct EntitiesTab: View {
                     Menu {
                         Button("Add person", systemImage: "person.badge.plus") { editor = .person(PersonRecord()) }
                         Button("Add family", systemImage: "person.2.badge.plus") { editor = .family(FamilyRecord()) }
+                        Button("Add house", systemImage: "house") { editor = .house(HouseRecord()) }
                         Button("Add person to family", systemImage: "link.badge.plus") { editor = .membership }
                             .disabled(store.records.people.isEmpty || store.records.families.isEmpty)
                     } label: {
@@ -321,6 +363,12 @@ struct EntitiesTab: View {
                     }, delete: {
                         try store.deleteFamily(record.id)
                         if path.last == .family(record.id) { path.removeLast() }
+                    })
+                case .house(let record):
+                    HouseEditor(record: record, isNew: !store.records.houses.contains { $0.id == record.id },
+                                save: {
+                        try store.save($0)
+                        category = .houses
                     })
                 case .membership:
                     MembershipEditor(people: sortedPeople, families: sortedFamilies, existing: store.records.memberships) {
@@ -363,6 +411,20 @@ struct EntitiesTab: View {
         }
         .overlay {
             if sortedFamilies.isEmpty { ContentUnavailableView("No families", systemImage: "person.2") }
+        }
+    }
+
+    private var housesList: some View {
+        let houses = store.records.houses.sorted {
+            entityOrder($0.moveIn.value, $1.moveIn.value, $0.name, $1.name, $0.id, $1.id)
+        }
+        return List(houses) { house in
+            NavigationLink(value: Detail.house(house.id)) {
+                entityRow(house.name, icon: "house", date: house.moveIn, muted: house.status == .noLongerHolding)
+            }
+        }
+        .overlay {
+            if houses.isEmpty { ContentUnavailableView("No houses", systemImage: "house") }
         }
     }
 
@@ -409,6 +471,27 @@ struct EntitiesTab: View {
                                 Text(person.name)
                             }
                         }
+                    }
+                }
+            }
+        case .house(let id):
+            if let house = store.records.houses.first(where: { $0.id == id }) {
+                EntityInformation(title: house.name, edit: { editor = .house(house) }) {
+                    if !house.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Section("Address") { Text(house.address) }
+                    }
+                    EntityInformationField(title: "Name in another language", value: house.otherName)
+                    if !house.otherAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Section("Address in another language") { Text(house.otherAddress) }
+                    }
+                    if let size = house.size {
+                        LabeledContent("Size (sqft)", value: size.formatted())
+                    }
+                    LabeledContent("Holding Type", value: house.holdingType.rawValue)
+                    LabeledContent("Status", value: house.status.rawValue)
+                    EntityInformationDate(title: "Move-in Date", date: house.moveIn)
+                    if house.status == .noLongerHolding {
+                        EntityInformationDate(title: "Move-out Date", date: house.moveOut)
                     }
                 }
             }
@@ -768,6 +851,58 @@ private struct FamilyEditor: View {
                     ))
                     .disabled(record.headID == person.id)
                 }
+            }
+            EntityIdentifier(id: record.id)
+        }
+    }
+}
+
+private struct HouseEditor: View {
+    @State var record: HouseRecord
+    @State private var sizeText: String
+    let isNew: Bool
+    let save: (HouseRecord) throws -> Void
+
+    init(record: HouseRecord, isNew: Bool, save: @escaping (HouseRecord) throws -> Void) {
+        _record = State(initialValue: record)
+        _sizeText = State(initialValue: record.size?.formatted(.number.grouping(.never).precision(.significantDigits(1...17))) ?? "")
+        self.isNew = isNew
+        self.save = save
+    }
+
+    private var name: String { record.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var size: Double? {
+        guard let value = try? FloatingPointFormatStyle<Double>.number.parseStrategy.parse(sizeText),
+              value.isFinite, value > 0 else { return nil }
+        return value
+    }
+
+    var body: some View {
+        EntityEditor(title: isNew ? "Add house" : "Edit house",
+                     canSave: !name.isEmpty && (sizeText.isEmpty || size != nil)) {
+            record.name = name
+            record.size = size
+            try save(record)
+        } content: {
+            Section("House") {
+                TextField("House name", text: $record.name)
+                TextField("Address", text: $record.address, axis: .vertical).lineLimit(2...5)
+                TextField("Name in another language", text: $record.otherName)
+                TextField("Address in another language", text: $record.otherAddress, axis: .vertical).lineLimit(2...5)
+                TextField("Size (sqft)", text: $sizeText).keyboardType(.decimalPad)
+                if !sizeText.isEmpty && size == nil {
+                    Text("Enter a size greater than zero.").font(.footnote).foregroundStyle(.secondary)
+                }
+                Picker("Holding Type", selection: $record.holdingType) {
+                    ForEach(HouseRecord.HoldingType.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                Picker("Status", selection: $record.status) {
+                    ForEach(HouseRecord.Status.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+            }
+            EntityDateFields(title: "Move-in Date", date: $record.moveIn)
+            if record.status == .noLongerHolding {
+                EntityDateFields(title: "Move-out Date", date: $record.moveOut)
             }
             EntityIdentifier(id: record.id)
         }

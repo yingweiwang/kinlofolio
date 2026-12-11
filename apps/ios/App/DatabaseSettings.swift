@@ -31,7 +31,7 @@ struct DatabaseSettings: View {
                 choosingBackup = true
             }
             if let restoreFile {
-                Text("Restore “\(restoreFile.lastPathComponent)”? This will replace your local people, families, events, photos, and documents.")
+                Text("Restore “\(restoreFile.lastPathComponent)”? This will replace your local people, families, houses, events, photos, and documents.")
                     .font(.footnote)
                 Button("Restore and Replace Database", role: .destructive) {
                     self.restoreFile = nil
@@ -44,7 +44,7 @@ struct DatabaseSettings: View {
         } header: {
             Text("Database")
         } footer: {
-            Text("Backs up local people, families, timeline events, photos, and documents. Chats, Notes, and sign-in details are separate.")
+            Text("Backs up local people, families, houses, timeline events, photos, and documents. Chats, Notes, and sign-in details are separate.")
         }
         .disabled(working)
         .alert("Name your backup", isPresented: $namingBackup) {

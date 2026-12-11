@@ -391,6 +391,7 @@ struct EntityLibraryTag: Identifiable {
         case family = "Family tag"
         case person = "Person tag"
         case event = "Event tag"
+        case house = "House tag"
     }
 
     let id: UUID
@@ -529,7 +530,7 @@ struct LibraryItemTagSection: View {
     var body: some View {
         Section(association.title) {
             ForEach(entities.libraryTags.filter {
-                (association == .tags || $0.category != .event) && tagIDs.contains(association.id(for: $0, in: library.group))
+                (association == .tags || $0.category == .family || $0.category == .person) && tagIDs.contains(association.id(for: $0, in: library.group))
             }) { tag in
                 if association == .audience {
                     Label(tag.label, systemImage: tag.category == .family ? "person.2" : "person")

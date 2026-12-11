@@ -52,7 +52,21 @@ final class KinlofolioUITests: XCTestCase {
     }
 
     func testDatabaseBackupAndRestoreThroughFiles() {
-        let app = launch(arguments: ["-KFTab", "settings"])
+        let app = launch(arguments: ["-KFTab", "entities", "-KFSeedPhotoFixtures"])
+        let house = "Backup house \(UUID().uuidString.prefix(6))"
+        let addEntity = app.buttons["Add entity"]
+        XCTAssertTrue(addEntity.waitForExistence(timeout: 15))
+        addEntity.tap()
+        app.buttons["Add house"].tap()
+        let houseName = app.textFields["House name"]
+        XCTAssertTrue(houseName.waitForExistence(timeout: 5))
+        houseName.tap()
+        houseName.typeText(house)
+        XCTAssertFalse(app.switches["Move-out Date accurate"].exists)
+        app.navigationBars.buttons["Save"].tap()
+        let houseRow = app.staticTexts[house]
+        XCTAssertTrue(houseRow.waitForExistence(timeout: 5))
+        app.buttons["app.settings"].tap()
         let backup = app.buttons["Database Backup"]
         XCTAssertTrue(backup.waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["Database Restore"].exists)
@@ -72,11 +86,23 @@ final class KinlofolioUITests: XCTestCase {
         }
         save.tap()
         XCTAssertTrue(app.staticTexts["Backup saved to Files."].waitForExistence(timeout: 15))
+        app.navigationBars["Settings"].buttons["Done"].tap()
+        houseRow.tap()
+        XCTAssertTrue(app.navigationBars[house].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Move-out Date"].exists)
+        app.buttons["Edit"].tap()
+        houseName.tap()
+        houseName.typeText(" updated")
+        app.navigationBars.buttons["Save"].tap()
+        app.navigationBars.buttons["Entities"].tap()
+        XCTAssertTrue(houseRow.waitForNonExistence(timeout: 5))
+        app.buttons["app.settings"].tap()
         app.buttons["Database Restore"].tap()
         let saved = app.cells.matching(NSPredicate(format: "identifier CONTAINS[c] %@", suffix)).firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 10))
         saved.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
         let confirmation = app.buttons["Restore and Replace Database"]
+        for _ in 0..<4 where !confirmation.isHittable { app.swipeUp() }
         guard confirmation.waitForExistence(timeout: 8) else {
             let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             screenshot.lifetime = .keepAlways
@@ -85,6 +111,26 @@ final class KinlofolioUITests: XCTestCase {
         }
         confirmation.tap()
         XCTAssertTrue(app.staticTexts["Database restored."].waitForExistence(timeout: 15))
+        app.navigationBars["Settings"].buttons["Done"].tap()
+        XCTAssertTrue(houseRow.waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Memories"].tap()
+        let photo = app.descendants(matching: .any).matching(identifier: "memory.photo").firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 15))
+        app.buttons["Library options"].tap()
+        app.buttons["Select"].tap()
+        photo.tap()
+        app.buttons["Selected photo information"].tap()
+        app.buttons["Edit tags"].tap()
+        app.buttons["House tag"].tap()
+        let tag = app.switches[house]
+        XCTAssertTrue(tag.waitForExistence(timeout: 5))
+        tag.tap()
+        app.navigationBars["Tags"].buttons["Done"].tap()
+        app.buttons["Edit tags"].tap()
+        app.buttons["House tag"].tap()
+        XCTAssertTrue(tag.waitForExistence(timeout: 5))
+        XCTAssertEqual(tag.value as? String, "1")
     }
 
     func testLocalEntitiesAndFamilyMembershipSurviveRelaunch() {
