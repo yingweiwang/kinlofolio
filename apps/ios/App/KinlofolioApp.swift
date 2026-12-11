@@ -58,6 +58,7 @@ private struct PrototypeHome: View {
     @State private var selectedTab = Tab(launch: PreviewLaunch.tab)
     @State private var selectedGroup = "personal"
     @State private var databaseWorking = false
+    @State private var accountRevision = 0
     @State private var showingSettings = PreviewLaunch.tab == "settings"
     @AppStorage("transport.mode") private var mode = 0
     @AppStorage("transport.lan") private var lan = true
@@ -73,6 +74,7 @@ private struct PrototypeHome: View {
                     .navigationTitle("Chats")
                     .toolbar { AppSettingsToolbar(open: openSettings) }
             }
+            .id(accountRevision)
             .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right.fill") }
             .tag(Tab.chats)
 
@@ -98,7 +100,7 @@ private struct PrototypeHome: View {
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
                 Form {
-                    AccountSettings(serverAllowed: mode != 2)
+                    AccountSettings(serverAllowed: mode != 2) { accountRevision += 1 }
                     Section {
                         Picker("Default Audience", selection: Binding(
                             get: { entityStore.defaultAudience?.id },

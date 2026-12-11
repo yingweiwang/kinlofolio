@@ -10,8 +10,10 @@ enum AccountProfile {
 
 struct AccountSettings: View {
     let serverAllowed: Bool
+    let onAccountChange: () -> Void
     @AppStorage(AccountProfile.displayNameKey) private var displayName = ""
     @State private var showingQR = false
+    @State private var confirmingLogout = false
     @State private var apiKey = ""
     @State private var username = ""
     @State private var password = ""
@@ -49,10 +51,20 @@ struct AccountSettings: View {
                 .autocorrectionDisabled()
             Button(saved == nil ? "Sign in" : "Update account") { save() }
                 .disabled(working || !serverAllowed || formAccount == nil)
+            if saved != nil {
+                Button("Log out", role: .destructive) { confirmingLogout = true }
+                    .disabled(working)
+            }
             if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
         }
         .sheet(isPresented: $showingQR) {
             AccountContactQRView()
+        }
+        .alert("Log out?", isPresented: $confirmingLogout) {
+            Button("Cancel", role: .cancel) {}
+            Button("Log out", role: .destructive, action: logOut)
+        } message: {
+            Text("To sign in again as \(saved?.username ?? username), you’ll need your Tinode password and relay API key.")
         }
         .task {
             do {
@@ -74,6 +86,21 @@ struct AccountSettings: View {
         return RelayAccount(apiKey: key, username: user, password: secret)
     }
 
+    private func logOut() {
+        do {
+            try RelayAccount.removeSavedCredentials()
+            username = saved?.username ?? username
+            saved = nil
+            relayID = nil
+            password = ""
+            apiKey = ""
+            status = "Logged out on this device."
+            onAccountChange()
+        } catch {
+            status = "Could not log out. \(error.localizedDescription)"
+        }
+    }
+
     private func save() {
         guard let account = formAccount, serverAllowed, !working else { return }
         status = nil
@@ -91,6 +118,7 @@ struct AccountSettings: View {
                 saved = account
                 relayID = user
                 status = "Account saved on this device."
+                onAccountChange()
             } catch {
                 status = (error as? LocalizedError)?.errorDescription ?? "Could not sign in to the relay."
             }

@@ -114,6 +114,12 @@ struct TestDeviceIdentity {
         }
     }
 
+    static func removePrivateValue(account: String) throws {
+        let key = query(service: "ca.kinlofolio.prototype.paired-chat", account: account)
+        let status = SecItemDelete(key as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.keychain(status) }
+    }
+
     private static func query(service: String, account: String) -> [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
          kSecAttrSynchronizable: false, kSecUseDataProtectionKeychain: true]

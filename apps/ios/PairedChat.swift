@@ -16,6 +16,10 @@ struct RelayAccount: Codable, Sendable {
         try TestDeviceIdentity.savePrivateValue(JSONEncoder().encode(self), account: "relay-account-v1")
     }
 
+    static func removeSavedCredentials() throws {
+        try TestDeviceIdentity.removePrivateValue(account: "relay-account-v1")
+    }
+
     func signIn() async throws -> (TinodeRelaySession, String) {
         let relay = try await TinodeRelaySession.connect(apiKey: apiKey, bufferLiveDeliveries: false)
         do {
