@@ -95,6 +95,26 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(reset.effectiveDate, fileDate)
     }
 
+    func testImportAppliesDefaultAudienceOnlyToNewItems() throws {
+        let catalog = try makeCatalog()
+        defer { remove(catalog) }
+        let family = UUID()
+        let originalAudience = UUID()
+        let photo = ImportRequest(original: Data("photo".utf8), mime: "image/jpeg", kind: .photo, source: .files)
+        let document = ImportRequest(original: Data("document".utf8), mime: "text/plain", kind: .document, source: .files)
+        let scan = ImportRequest(original: Data("scan".utf8), mime: "application/pdf", kind: .scan, source: .files)
+        let original = try catalog.importMany([scan], audienceID: originalAudience)
+        guard case .imported(let scanID) = original.first else { return XCTFail("Scan import failed") }
+        let result = try catalog.importMany([photo, document, scan], audienceID: family)
+        guard case .imported(let photoID) = result[0], case .imported(let documentID) = result[1] else {
+            return XCTFail("Photo or document import failed")
+        }
+        XCTAssertEqual(result[2], .exactDuplicate(existing: scanID))
+        XCTAssertEqual(try catalog.detail(photoID)?.audienceIDs, [family])
+        XCTAssertEqual(try catalog.detail(documentID)?.audienceIDs, [family])
+        XCTAssertEqual(try catalog.detail(scanID)?.audienceIDs, [originalAudience])
+    }
+
     func testBackupRoundTripPreservesCatalogAndMediaAndRejectsEscapingPaths() throws {
         let catalog = try makeCatalog()
         defer { remove(catalog) }

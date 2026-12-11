@@ -26,6 +26,31 @@ final class KinlofolioUITests: XCTestCase {
         }
     }
 
+    func testDefaultAudienceFamilySurvivesRelaunch() {
+        let app = launch(arguments: ["-KFTab", "entities"])
+        let family = "Audience family \(UUID().uuidString.prefix(6))"
+        let add = app.buttons["Add entity"]
+        XCTAssertTrue(add.waitForExistence(timeout: 15))
+        add.tap()
+        app.buttons["Add family"].tap()
+        let name = app.textFields["Family name"]
+        name.tap()
+        name.typeText(family)
+        app.navigationBars.buttons["Save"].tap()
+        app.buttons["app.settings"].tap()
+        let picker = app.buttons["settings.defaultAudience"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        picker.tap()
+        let choices = app.buttons.matching(identifier: family).allElementsBoundByIndex
+        guard let choice = choices.last(where: \.isHittable) else { return XCTFail("Family option is missing") }
+        choice.tap()
+        app.terminate()
+        app.launch()
+        app.buttons["app.settings"].tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        XCTAssertTrue(picker.label.contains(family) || (picker.value as? String) == family)
+    }
+
     func testDatabaseBackupAndRestoreThroughFiles() {
         let app = launch(arguments: ["-KFTab", "settings"])
         let backup = app.buttons["Database Backup"]

@@ -99,6 +99,21 @@ private struct PrototypeHome: View {
             NavigationStack {
                 Form {
                     AccountSettings(serverAllowed: mode != 2)
+                    Section {
+                        Picker("Default Audience", selection: Binding(
+                            get: { entityStore.defaultAudience?.id },
+                            set: { entityStore.defaultAudienceFamilyID = $0 }
+                        )) {
+                            Text("None").tag(nil as UUID?)
+                            ForEach(entityStore.audienceFamilies, id: \.id) { family in
+                                Text(family.label).tag(Optional(family.id))
+                            }
+                        }
+                        .pickerStyle(.navigationLink)
+                        .accessibilityIdentifier("settings.defaultAudience")
+                    } footer: {
+                        Text("Applies when you add photos in Memories or add files and scans in Documents.")
+                    }
                     DatabaseSettings(libraries: libraries, entities: entityStore, working: $databaseWorking)
                     Section("Transport") {
                         Picker("Mode", selection: $mode) {

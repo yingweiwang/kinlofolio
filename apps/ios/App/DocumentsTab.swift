@@ -83,7 +83,7 @@ struct DocumentsTab: View {
             DocumentScanner(onCancel: { showScanner = false }) { images in
                 showScanner = false
                 if let (request, text) = ImportBuilder.scanRequest(images: images) {
-                    let results = library.importRequests([request])
+                    let results = library.importRequests([request], defaultAudience: entities.defaultAudience)
                     if case .imported(let id) = results.first {
                         if !text.isEmpty { library.setOCR(item: id, text: text) }
                         selected = id
@@ -98,7 +98,7 @@ struct DocumentsTab: View {
             CameraCapture(onCancel: { showCamera = false }) { data in
                 showCamera = false
                 let request = ImportBuilder.fileRequest(data: data, filename: "camera.jpg")
-                library.importRequests([request])
+                library.importRequests([request], defaultAudience: entities.defaultAudience)
                 reload()
             }
         }
@@ -282,7 +282,7 @@ struct DocumentsTab: View {
                 }
             }
             await MainActor.run {
-                library.importRequests(requests)
+                library.importRequests(requests, defaultAudience: entities.defaultAudience)
                 importing = false
                 reload()
             }
@@ -300,7 +300,7 @@ struct DocumentsTab: View {
                 }
             }
             await MainActor.run {
-                library.importRequests(requests)
+                library.importRequests(requests, defaultAudience: entities.defaultAudience)
                 importing = false
                 photoItems = []
                 reload()

@@ -84,9 +84,26 @@ private struct EntityRecords: Codable {
 final class EntityStore: ObservableObject {
     @Published fileprivate private(set) var records = EntityRecords()
     @Published private(set) var loadError: String?
+    private static let defaultAudienceKey = "library.defaultAudienceFamilyID"
+    @Published var defaultAudienceFamilyID: UUID? {
+        didSet {
+            UserDefaults.standard.set(defaultAudienceFamilyID?.uuidString, forKey: Self.defaultAudienceKey)
+        }
+    }
+
+    var audienceFamilies: [EntityLibraryTag] {
+        libraryTags.filter { $0.category == .family }
+            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+    }
+
+    var defaultAudience: EntityLibraryTag? {
+        libraryTags.first { $0.category == .family && $0.id == defaultAudienceFamilyID }
+    }
+
     private var file: URL?
 
     init() {
+        defaultAudienceFamilyID = UserDefaults.standard.string(forKey: Self.defaultAudienceKey).flatMap(UUID.init(uuidString:))
         do {
             let support = try FileManager.default.url(for: .applicationSupportDirectory,
                                                       in: .userDomainMask, appropriateFor: nil, create: true)
@@ -196,6 +213,7 @@ final class EntityStore: ObservableObject {
             records.eventFamilies = records.eventFamilies.filter { $0.familyID != id }
             records.memberships = records.memberships.filter { $0.familyID != id }
         }
+        if defaultAudienceFamilyID == id { defaultAudienceFamilyID = nil }
     }
 
     var libraryTags: [EntityLibraryTag] {

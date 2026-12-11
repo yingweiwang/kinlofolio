@@ -46,7 +46,7 @@ public final class Catalog {
         return result
     }
 
-    public func importMany(_ requests: [ImportRequest]) throws -> [ImportResult] {
+    public func importMany(_ requests: [ImportRequest], audienceID: UUID? = nil) throws -> [ImportResult] {
         var results: [ImportResult] = []
         results.reserveCapacity(requests.count)
         var index = 0
@@ -54,7 +54,11 @@ public final class Catalog {
             let end = min(index + 1000, requests.count)
             try db.transaction {
                 for request in requests[index..<end] {
-                    results.append(try importUnlocked(request, batch: nil))
+                    let result = try importUnlocked(request, batch: nil)
+                    if let audienceID, case .imported(let id) = result {
+                        try addMembership(itemID: id, set: MembershipSet.audience, element: audienceID, batch: nil)
+                    }
+                    results.append(result)
                 }
             }
             index = end

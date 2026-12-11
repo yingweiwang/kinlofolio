@@ -309,10 +309,10 @@ final class GroupLibrary: ObservableObject {
     }
 
     @discardableResult
-    func importRequests(_ requests: [ImportRequest]) -> [ImportResult] {
+    func importRequests(_ requests: [ImportRequest], defaultAudience: EntityLibraryTag?) -> [ImportResult] {
         guard let catalog else { return [] }
         do {
-            let results = try catalog.importMany(requests)
+            let results = try catalog.importMany(requests, audienceID: defaultAudience?.catalogID(in: group))
             ThumbnailCache.images.removeAllObjects()
             revision += 1
             return results

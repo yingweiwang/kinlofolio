@@ -132,7 +132,7 @@ struct MemoriesTab: View {
             CameraCapture(onCancel: { showCamera = false }) { data in
                 showCamera = false
                 let request = ImportBuilder.photoRequest(data: data, filename: "camera.jpg", sourceRef: nil, source: .camera)
-                library.importRequests([request])
+                library.importRequests([request], defaultAudience: entities.defaultAudience)
                 reload()
             }
         }
@@ -419,7 +419,7 @@ struct MemoriesTab: View {
                 }
             }
             await MainActor.run {
-                library.importRequests(requests)
+                library.importRequests(requests, defaultAudience: entities.defaultAudience)
                 importing = false
                 photoItems = []
                 reload()
@@ -440,7 +440,7 @@ struct MemoriesTab: View {
                 }
             }
             await MainActor.run {
-                library.importRequests(requests)
+                library.importRequests(requests, defaultAudience: entities.defaultAudience)
                 importing = false
                 reload()
             }
