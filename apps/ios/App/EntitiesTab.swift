@@ -30,8 +30,41 @@ private struct FamilyRecord: Codable, Identifiable {
     var creation = EntityDate()
     var disappearance = EntityDate()
     var headID: UUID?
-    var history = ""
+    var note = ""
     var alias = ""
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, otherName, status, creation, disappearance, headID, alias, note, history
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        otherName = try values.decode(String.self, forKey: .otherName)
+        status = try values.decode(Status.self, forKey: .status)
+        creation = try values.decode(EntityDate.self, forKey: .creation)
+        disappearance = try values.decode(EntityDate.self, forKey: .disappearance)
+        headID = try values.decodeIfPresent(UUID.self, forKey: .headID)
+        alias = try values.decode(String.self, forKey: .alias)
+        note = try values.decodeIfPresent(String.self, forKey: .note)
+            ?? values.decodeIfPresent(String.self, forKey: .history) ?? ""
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(id, forKey: .id)
+        try values.encode(name, forKey: .name)
+        try values.encode(otherName, forKey: .otherName)
+        try values.encode(status, forKey: .status)
+        try values.encode(creation, forKey: .creation)
+        try values.encode(disappearance, forKey: .disappearance)
+        try values.encodeIfPresent(headID, forKey: .headID)
+        try values.encode(alias, forKey: .alias)
+        try values.encode(note, forKey: .note)
+    }
 }
 
 private struct HouseRecord: Codable, Identifiable {
@@ -49,6 +82,45 @@ private struct HouseRecord: Codable, Identifiable {
     var status: Status = .holding
     var moveOut = EntityDate()
     var tagIDs: Set<UUID>?
+    var note = ""
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, address, otherName, otherAddress, size, holdingType, moveIn, status, moveOut, tagIDs, note
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        address = try values.decode(String.self, forKey: .address)
+        otherName = try values.decode(String.self, forKey: .otherName)
+        otherAddress = try values.decode(String.self, forKey: .otherAddress)
+        size = try values.decodeIfPresent(Double.self, forKey: .size)
+        holdingType = try values.decode(HoldingType.self, forKey: .holdingType)
+        moveIn = try values.decode(EntityDate.self, forKey: .moveIn)
+        status = try values.decode(Status.self, forKey: .status)
+        moveOut = try values.decode(EntityDate.self, forKey: .moveOut)
+        tagIDs = try values.decodeIfPresent(Set<UUID>.self, forKey: .tagIDs)
+        note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(id, forKey: .id)
+        try values.encode(name, forKey: .name)
+        try values.encode(address, forKey: .address)
+        try values.encode(otherName, forKey: .otherName)
+        try values.encode(otherAddress, forKey: .otherAddress)
+        try values.encodeIfPresent(size, forKey: .size)
+        try values.encode(holdingType, forKey: .holdingType)
+        try values.encode(moveIn, forKey: .moveIn)
+        try values.encode(status, forKey: .status)
+        try values.encode(moveOut, forKey: .moveOut)
+        try values.encodeIfPresent(tagIDs, forKey: .tagIDs)
+        try values.encode(note, forKey: .note)
+    }
 }
 
 private struct FamilyMembership: Codable, Hashable {
@@ -470,15 +542,19 @@ struct EntitiesTab: View {
                     EntityInformationField(title: "Alias", value: family.alias)
                     EntityInformationDate(title: "Date Created", date: family.creation)
                     EntityInformationDate(title: "Date Vanished", date: family.disappearance)
-                    if !family.history.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Section("History") { Text(family.history) }
-                    }
                     if !members.isEmpty {
-                        Section("Members") {
+                        Section {
                             ForEach(members) { person in
                                 Text(person.name)
                             }
+                        } header: {
+                            Text("Members")
+                        } footer: {
+                            Text("Members are listed by age, youngest first. The family head is always last.")
                         }
+                    }
+                    if !family.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Section("Note") { Text(family.note) }
                     }
                 }
             }
@@ -500,6 +576,9 @@ struct EntitiesTab: View {
                     EntityInformationDate(title: "Move-in Date", date: house.moveIn)
                     if house.status == .noLongerHolding {
                         EntityInformationDate(title: "Move-out Date", date: house.moveOut)
+                    }
+                    if !house.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Section("Note") { Text(house.note) }
                     }
                     let applied = houseTagChoices.filter { house.tagIDs?.contains($0.id) == true }
                     ForEach([EntityLibraryTag.Category.person, .family], id: \.self) { category in
@@ -853,8 +932,8 @@ private struct FamilyEditor: View {
             }
             EntityDateFields(title: "Date created", date: $record.creation)
             EntityDateFields(title: "Date vanished", date: $record.disappearance)
-            Section("History") {
-                TextField("History", text: $record.history, axis: .vertical).lineLimit(3...8)
+            Section("Note") {
+                TextField("Note", text: $record.note, axis: .vertical).lineLimit(3...8)
             }
             Section("Members") {
                 if people.isEmpty { Text("No people yet").foregroundStyle(.secondary) }
@@ -922,6 +1001,9 @@ private struct HouseEditor: View {
             EntityDateFields(title: "Move-in Date", date: $record.moveIn)
             if record.status == .noLongerHolding {
                 EntityDateFields(title: "Move-out Date", date: $record.moveOut)
+            }
+            Section("Note") {
+                TextField("Note", text: $record.note, axis: .vertical).lineLimit(3...8)
             }
             ForEach([EntityLibraryTag.Category.person, .family], id: \.self) { category in
                 Section(category.rawValue + "s") {
