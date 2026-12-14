@@ -36,7 +36,20 @@ enum DocumentBrowse: Hashable {
     case folder(UUID)
 }
 
+enum MemoriesMediaFilter: String, CaseIterable {
+    case all = "All", photos = "Photos", videos = "Videos"
+
+    var kinds: [ItemKind] {
+        switch self {
+        case .all: [.photo, .video]
+        case .photos: [.photo]
+        case .videos: [.video]
+        }
+    }
+}
+
 struct LibraryFilters: Equatable {
+    var media = MemoriesMediaFilter.all
     var favoriteOnly = false
     var tagIDs: [UUID] = []
     var year: Int?
@@ -55,6 +68,7 @@ struct LibraryFilters: Equatable {
 struct LibraryFilterForm: View {
     @Binding var filters: LibraryFilters
     let group: PreviewGroup
+    var showsMediaFilter = false
     @State private var limitDate = false
     @State private var fromYear = 1985
     @State private var throughYear = 1985
@@ -71,6 +85,13 @@ struct LibraryFilterForm: View {
                 }
             }
             Section("Filters") {
+                if showsMediaFilter {
+                    Picker("Media", selection: $filters.media) {
+                        ForEach(MemoriesMediaFilter.allCases, id: \.self) { choice in
+                            Text(choice.rawValue).tag(choice)
+                        }
+                    }
+                }
                 Toggle("Favourites only", isOn: $filters.favoriteOnly)
                 Toggle("Limit to a date or range", isOn: $limitDate)
                 if limitDate {
@@ -264,7 +285,7 @@ final class GroupLibrary: ObservableObject {
 
     func photosTagged(_ tagID: UUID) -> [ItemSummary] {
         guard let catalog else { return [] }
-        var query = LibraryQuery(kinds: [.photo], limit: 500)
+        var query = LibraryQuery(kinds: MemoriesMediaFilter.all.kinds, limit: 500)
         query.tagAll = [tagID]
         return (try? catalog.search(query)) ?? []
     }
@@ -272,7 +293,7 @@ final class GroupLibrary: ObservableObject {
     func reloadMemories(text: String, browse: MemoryBrowse, filters: LibraryFilters = LibraryFilters(), matchingTagIDs: [UUID] = []) {
         guard let catalog else { return }
         do {
-            var query = LibraryQuery(text: text.isEmpty ? nil : text, kinds: [.photo], favoriteOnly: filters.favoriteOnly, sort: filters.sort, limit: 500)
+            var query = LibraryQuery(text: text.isEmpty ? nil : text, kinds: filters.media.kinds, favoriteOnly: filters.favoriteOnly, sort: filters.sort, limit: 500)
             query.date = filters.dateConstraint
             query.tagAll = filters.tagIDs
             switch browse {
@@ -284,7 +305,7 @@ final class GroupLibrary: ObservableObject {
             case .place(let id): query.placeID = id
             }
             memories = try catalog.search(query, matchingTagIDs: matchingTagIDs)
-            timeline = try catalog.timeline(LibraryQuery(kinds: [.photo], limit: 1))
+            timeline = try catalog.timeline(LibraryQuery(kinds: filters.media.kinds, limit: 1))
             try reloadLists()
         } catch {
             errorMessage = error.localizedDescription
@@ -556,15 +577,18 @@ struct LibraryFilterSheet: View {
     @State private var draft: LibraryFilters
     let group: PreviewGroup
 
-    init(filters: Binding<LibraryFilters>, group: PreviewGroup) {
+    let showsMediaFilter: Bool
+
+    init(filters: Binding<LibraryFilters>, group: PreviewGroup, showsMediaFilter: Bool = false) {
         _applied = filters
         _draft = State(initialValue: filters.wrappedValue)
+        self.showsMediaFilter = showsMediaFilter
         self.group = group
     }
 
     var body: some View {
         NavigationStack {
-            LibraryFilterForm(filters: $draft, group: group)
+            LibraryFilterForm(filters: $draft, group: group, showsMediaFilter: showsMediaFilter)
                 .navigationTitle("Sort and filter")
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -638,10 +662,10 @@ struct BatchPhotoInformation: View {
                     }
                 }
             } message: {
-                Text(visibleIDs.count == 1 ? "Move 1 photo to Recently Deleted."
-                     : "Move \(visibleIDs.count) photos to Recently Deleted.")
+                Text(visibleIDs.count == 1 ? "Move 1 item to Recently Deleted."
+                     : "Move \(visibleIDs.count) items to Recently Deleted.")
             }
-            .alert("Couldn’t delete photos", isPresented: Binding(
+            .alert("Couldn’t delete selected items", isPresented: Binding(
                 get: { deletionError != nil }, set: { if !$0 { deletionError = nil } }
             )) {
                 Button("OK", role: .cancel) {}

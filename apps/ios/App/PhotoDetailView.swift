@@ -1,4 +1,5 @@
 import SwiftUI
+import AVKit
 import UniformTypeIdentifiers
 import KinlofolioCatalog
 import KinlofolioLibrary
@@ -44,7 +45,7 @@ struct PhotoDetailView: View {
 
     private func photoBody(_ detail: ItemDetail) -> some View {
         photoLayout(detail)
-            .navigationTitle(detail.summary.title ?? "Photo")
+            .navigationTitle(detail.summary.title ?? (detail.summary.kind == .video ? "Video" : "Photo"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -52,16 +53,20 @@ struct PhotoDetailView: View {
                         library.setFavorite(!detail.summary.favorite, items: [itemID])
                     }
                 }
-                if let path = detail.summary.originalPath, let data = library.bytes(path) {
+                if detail.summary.kind != .video, let path = detail.summary.originalPath, let data = library.bytes(path) {
                     ToolbarItem(placement: .topBarTrailing) {
                         ShareLink(item: ImagePayload(data: data), preview: SharePreview(detail.summary.title ?? "Photo", image: Image(systemName: "photo")))
                     }
+                }
+                if detail.summary.originalPath != nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Export") { exporting = true }
                     }
                 }
             }
-            .fileExporter(isPresented: $exporting, document: exportDocument(detail) ?? ExportedFile(data: Data(), type: .image), contentType: .image, defaultFilename: detail.summary.filename ?? "photo") { _ in }
+            .fileExporter(isPresented: $exporting, document: exporting ? exportDocument(detail) : nil,
+                          contentType: exportType(detail.summary),
+                          defaultFilename: detail.summary.filename ?? (detail.summary.kind == .video ? "video" : "photo")) { _ in }
             .onAppear { caption = detail.summary.caption ?? "" }
     }
 
@@ -86,7 +91,10 @@ struct PhotoDetailView: View {
     @ViewBuilder
     private func photoImage(_ detail: ItemDetail) -> some View {
         let path = displayPath(detail)
-        if let image = ThumbnailCache.image(root: library.directory, relative: path) {
+        if detail.summary.kind == .video {
+            MemoryVideoPlayer(root: library.directory, item: detail.summary)
+                .frame(height: 260)
+        } else if let image = ThumbnailCache.image(root: library.directory, relative: path) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
@@ -146,7 +154,12 @@ struct PhotoDetailView: View {
 
     private func exportDocument(_ detail: ItemDetail) -> ExportedFile? {
         guard let path = detail.summary.originalPath, let data = library.bytes(path) else { return nil }
-        return ExportedFile(data: data, type: .image)
+        return ExportedFile(data: data, type: exportType(detail.summary))
+    }
+
+    private func exportType(_ item: ItemSummary) -> UTType {
+        guard item.kind == .video else { return .image }
+        return UTType(mimeType: item.mime) ?? .movie
     }
 }
 
@@ -239,8 +252,18 @@ struct PhotoBrowser: View {
         let height = max(size.height, 1)
         return TabView(selection: $currentID) {
             ForEach(items) { item in
-                FittedPhoto(library: library, item: item, audience: audience, width: width, height: height)
-                    .tag(item.id)
+                Group {
+                    if item.kind == .video {
+                        if item.id == currentID {
+                            MemoryVideoPlayer(root: library.directory, item: item)
+                        } else {
+                            Color.black
+                        }
+                    } else {
+                        FittedPhoto(library: library, item: item, audience: audience, width: width, height: height)
+                    }
+                }
+                .tag(item.id)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -283,6 +306,94 @@ private struct FittedPhoto: View {
         }
         .frame(width: width, height: height)
         .clipped()
+    }
+}
+
+// Catalog originals are extensionless. A temporary hard link gives AVFoundation
+// the container suffix without copying the video or changing its stored path.
+private struct PlayableMovie {
+    let url: URL
+    let folder: URL
+
+    init(root: URL, item: ItemSummary) throws {
+        guard let original = item.originalPath else { throw CocoaError(.fileNoSuchFile) }
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        let ext = (item.filename as NSString?)?.pathExtension
+        let suffix = ext.flatMap { $0.isEmpty ? nil : $0 } ?? UTType(mimeType: item.mime)?.preferredFilenameExtension ?? "mov"
+        let movie = directory.appendingPathComponent("video").appendingPathExtension(suffix)
+        do {
+            try manager.linkItem(at: root.appendingPathComponent(original), to: movie)
+        } catch {
+            try? manager.removeItem(at: directory)
+            throw error
+        }
+        folder = directory
+        url = movie
+    }
+
+    func remove() { try? FileManager.default.removeItem(at: folder) }
+}
+
+private struct MemoryVideoPlayer: View {
+    let root: URL
+    let item: ItemSummary
+    @State private var movie: PlayableMovie?
+    @State private var player: AVPlayer?
+
+    var body: some View {
+        Group {
+            if let player {
+                VideoPlayer(player: player)
+            } else {
+                ContentUnavailableView("Video unavailable", systemImage: "video.slash")
+            }
+        }
+        .onAppear {
+            guard player == nil, let file = try? PlayableMovie(root: root, item: item) else { return }
+            movie = file
+            player = AVPlayer(url: file.url)
+        }
+        .onDisappear {
+            player?.pause()
+            player?.replaceCurrentItem(with: nil)
+            player = nil
+            movie?.remove()
+            movie = nil
+        }
+    }
+}
+
+struct VideoThumbnailBadge: View {
+    let library: GroupLibrary
+    let item: ItemSummary
+    @State private var duration: String?
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "play.fill")
+            if let duration { Text(duration).monospacedDigit() }
+        }
+        .font(.caption2.weight(.semibold))
+        .padding(4)
+        .foregroundStyle(.white)
+        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
+        .padding(4)
+        .allowsHitTesting(false)
+        .task(id: item.originalPath) {
+            duration = nil
+            guard let movie = try? PlayableMovie(root: library.directory, item: item) else { return }
+            defer { movie.remove() }
+            let asset = AVURLAsset(url: movie.url)
+            guard let seconds = try? await asset.load(.duration).seconds,
+                  seconds.isFinite, seconds >= 0, seconds < Double(Int.max), !Task.isCancelled else { return }
+            let whole = Int(seconds)
+            let minutes = whole / 60
+            duration = minutes < 60
+                ? String(format: "%d:%02d", minutes, whole % 60)
+                : String(format: "%d:%02d:%02d", minutes / 60, minutes % 60, whole % 60)
+        }
     }
 }
 

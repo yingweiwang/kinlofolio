@@ -95,6 +95,23 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(reset.effectiveDate, fileDate)
     }
 
+    func testTagQueryCanFilterMixedMemoriesByMediaType() throws {
+        let catalog = try makeCatalog()
+        defer { remove(catalog) }
+        let requests: [ImportRequest] = [.photo, .video, .document].map { kind in
+            ImportRequest(original: Data(kind.rawValue.utf8), mime: "application/octet-stream",
+                          kind: kind, source: .files, tags: [(name: "Family gathering", kind: .general)])
+        }
+        _ = try catalog.importMany(requests)
+        let tag = try XCTUnwrap(catalog.tags().first)
+        var query = LibraryQuery(kinds: [.photo, .video], tagAll: [tag.id])
+        XCTAssertEqual(Set(try catalog.search(query).map(\.kind)), [.photo, .video])
+        query.kinds = [.photo]
+        XCTAssertEqual(try catalog.search(query).map(\.kind), [.photo])
+        query.kinds = [.video]
+        XCTAssertEqual(try catalog.search(query).map(\.kind), [.video])
+    }
+
     func testImportAppliesDefaultAudienceOnlyToNewItems() throws {
         let catalog = try makeCatalog()
         defer { remove(catalog) }

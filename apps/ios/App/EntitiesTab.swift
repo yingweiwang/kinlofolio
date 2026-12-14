@@ -910,11 +910,16 @@ private struct EntityPhotosView: View {
                                     Image(systemName: "photo").foregroundStyle(.secondary)
                                 }
                             }
+                            .overlay(alignment: .bottomLeading) {
+                                if photo.kind == .video {
+                                    VideoThumbnailBadge(library: library, item: photo)
+                                }
+                            }
                             .clipped()
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("\(identifierPrefix).photo")
-                    .accessibilityLabel(photo.title ?? photo.caption ?? "Photo")
+                    .accessibilityLabel(photo.title ?? photo.caption ?? (photo.kind == .video ? "Video" : "Photo"))
                 }
             }
         }

@@ -117,15 +117,15 @@ struct MemoriesTab: View {
                 photoGrid
             }
         }
-        .searchable(text: $search, prompt: "Search photos, tags, captions")
+        .searchable(text: $search, prompt: "Search photos, videos, tags, captions")
         .toolbar { galleryToolbar }
         .sheet(isPresented: $showFilters) { filterSheet }
         .sheet(isPresented: $showBatchInformation, onDismiss: finishSelection) {
             BatchPhotoInformation(library: library, itemIDs: Array(picked))
         }
         .sheet(isPresented: $showDateSheet) { dateSheet }
-        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 40, matching: .images)
-        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 40, matching: .any(of: [.images, .videos]))
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image, .movie], allowsMultipleSelection: true) { result in
             importFiles(result)
         }
         .fullScreenCover(isPresented: $showCamera) {
@@ -291,6 +291,11 @@ struct MemoriesTab: View {
                         .padding(5)
                 }
             }
+            .overlay(alignment: .bottomLeading) {
+                if item.kind == .video {
+                    VideoThumbnailBadge(library: library, item: item)
+                }
+            }
             .clipped()
             .contentShape(Rectangle())
             .onTapGesture {
@@ -302,7 +307,7 @@ struct MemoriesTab: View {
             }
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("memory.photo")
-            .accessibilityLabel("\(item.title ?? item.caption ?? "Photo"), \(item.dateText), \(group.audience)")
+            .accessibilityLabel("\(item.title ?? item.caption ?? (item.kind == .video ? "Video" : "Photo")), \(item.dateText), \(group.audience)")
             .accessibilityValue(PreviewLaunch.flag("KFVerifyPhotoSelection") ? item.id.uuidString : "")
     }
 
@@ -358,7 +363,7 @@ struct MemoriesTab: View {
     }
 
     private var filterSheet: some View {
-        LibraryFilterSheet(filters: $filters, group: group)
+        LibraryFilterSheet(filters: $filters, group: group, showsMediaFilter: true)
     }
 
     private func finishSelection() {
@@ -392,9 +397,16 @@ struct MemoriesTab: View {
         }
     }
 
-    private var emptyTitle: String { browse == .trash ? "Recently deleted is empty" : "No photos" }
+    private var emptyTitle: String {
+        if browse == .trash { return "Recently deleted is empty" }
+        switch filters.media {
+        case .all: return "No photos or videos"
+        case .photos: return "No photos"
+        case .videos: return "No videos"
+        }
+    }
     private var emptyDetail: String {
-        browse == .trash ? "Deleted photos stay here for 30 days." : "Import a photo. \(group.audience)."
+        browse == .trash ? "Deleted items stay here for 30 days." : "Import a photo or video. \(group.audience)."
     }
 
     private func reload() {
@@ -413,14 +425,30 @@ struct MemoriesTab: View {
         importing = true
         Task {
             var requests: [ImportRequest] = []
+            var movieFolders: [URL] = []
+            defer { for folder in movieFolders { try? FileManager.default.removeItem(at: folder) } }
+            var failed = false
             for item in items {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    requests.append(ImportBuilder.photoRequest(data: data, filename: nil, sourceRef: item.itemIdentifier, source: .picker))
+                do {
+                    if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
+                        guard let movie = try await item.loadTransferable(type: ImportedMovie.self) else {
+                            throw CocoaError(.fileReadUnknown)
+                        }
+                        movieFolders.append(movie.url.deletingLastPathComponent())
+                        requests.append(try await ImportBuilder.videoRequest(url: movie.url, sourceRef: item.itemIdentifier, source: .picker))
+                    } else if let data = try await item.loadTransferable(type: Data.self) {
+                        requests.append(ImportBuilder.photoRequest(data: data, filename: nil, sourceRef: item.itemIdentifier, source: .picker))
+                    } else {
+                        failed = true
+                    }
+                } catch {
+                    failed = true
                 }
             }
             await MainActor.run {
                 library.importRequests(requests, defaultAudience: entities.defaultAudience)
                 importing = false
+                if failed { library.errorMessage = "Some photos or videos could not be imported." }
                 photoItems = []
                 reload()
             }
@@ -432,16 +460,25 @@ struct MemoriesTab: View {
         importing = true
         Task {
             var requests: [ImportRequest] = []
+            var failed = false
             for url in urls {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
-                if let data = try? Data(contentsOf: url) {
-                    requests.append(ImportBuilder.photoRequest(data: data, filename: url.lastPathComponent, sourceRef: url.lastPathComponent, source: .files))
+                do {
+                    if UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true {
+                        requests.append(try await ImportBuilder.videoRequest(url: url, sourceRef: nil, source: .files))
+                    } else {
+                        let data = try Data(contentsOf: url)
+                        requests.append(ImportBuilder.photoRequest(data: data, filename: url.lastPathComponent, sourceRef: nil, source: .files))
+                    }
+                } catch {
+                    failed = true
                 }
             }
             await MainActor.run {
                 library.importRequests(requests, defaultAudience: entities.defaultAudience)
                 importing = false
+                if failed { library.errorMessage = "Some photos or videos could not be imported." }
                 reload()
             }
         }

@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 @preconcurrency import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
@@ -16,6 +17,31 @@ enum ImportBuilder {
             kind: .photo, source: source, sourceRef: sourceRef, thumbnail: derivatives.thumbnail,
             screen: derivatives.screen, metadata: metadata
         )
+    }
+
+    static func videoRequest(url: URL, sourceRef: String?, source: ItemSource) async throws -> ImportRequest {
+        let asset = AVURLAsset(url: url)
+        guard try await asset.load(.isPlayable), !(try await asset.loadTracks(withMediaType: .video)).isEmpty else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        let edge = DerivativePolicy.standard.thumbnail.maxEdgePixels
+        generator.maximumSize = CGSize(width: CGFloat(edge), height: CGFloat(edge))
+        let frame = try? await generator.image(at: .zero).image
+        let thumbnail = frame.flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }
+        var metadata = ImportMetadata(filenameDate: CaptureDateParser.filename(url.lastPathComponent))
+        if let timestamp = try? await asset.load(.creationDate),
+           let date = try? await timestamp.load(.dateValue) {
+            let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+            if let year = parts.year, let month = parts.month, let day = parts.day {
+                metadata.captured = DateSpec.day(year: year, month: month, day: day, origin: .exif)
+            }
+        }
+        return ImportRequest(original: try Data(contentsOf: url, options: source == .files ? [] : .mappedIfSafe),
+                             mime: mime(filename: url.lastPathComponent, fallback: "video/quicktime"),
+                             filename: url.lastPathComponent, kind: .video, source: source,
+                             sourceRef: sourceRef, thumbnail: thumbnail, metadata: metadata)
     }
 
     static func fileRequest(data: Data, filename: String) -> ImportRequest {
@@ -151,4 +177,24 @@ struct ExportedFile: FileDocument {
     }
     init(configuration: ReadConfiguration) throws { data = Data(); type = .data }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+
+struct ImportedMovie: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { received in
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            let file = folder.appendingPathComponent(received.file.lastPathComponent)
+            do {
+                try FileManager.default.copyItem(at: received.file, to: file)
+                return ImportedMovie(url: file)
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                throw error
+            }
+        }
+    }
 }
