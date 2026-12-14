@@ -354,12 +354,35 @@ final class EntityStore: ObservableObject {
     }
 }
 
+private extension EntityStore {
+    var sortedPeople: [PersonRecord] {
+        records.people.sorted {
+            entityOrder($0.birth.value, $1.birth.value, $0.name, $1.name, $0.id, $1.id)
+        }
+    }
+}
+
+private extension EntityStore {
+    var sortedFamilies: [FamilyRecord] {
+        records.families.sorted {
+            entityOrder($0.creation.value, $1.creation.value, $0.name, $1.name, $0.id, $1.id)
+        }
+    }
+}
+
+private extension EntityStore {
+    var houseTagChoices: [EntityLibraryTag] {
+        libraryTags.filter { $0.category == .person || $0.category == .family }
+            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+    }
+}
+
+private enum EntityRoute: Hashable {
+    case person(UUID), family(UUID), house(UUID)
+}
+
 struct EntitiesTab: View {
     private enum Category: String, CaseIterable { case people = "People", families = "Families", houses = "Houses" }
-
-    private enum Detail: Hashable {
-        case person(UUID), family(UUID), house(UUID)
-    }
 
     private enum Editor: Identifiable {
         case person(PersonRecord), family(FamilyRecord), house(HouseRecord), membership
@@ -379,7 +402,7 @@ struct EntitiesTab: View {
     @ObservedObject var library: GroupLibrary
     @State private var category: Category = .people
     @State private var editor: Editor?
-    @State private var path: [Detail] = []
+    @State private var path: [EntityRoute] = []
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -420,37 +443,30 @@ struct EntitiesTab: View {
                 }
                 AppSettingsToolbar(open: openSettings)
             }
-            .navigationDestination(for: Detail.self, destination: detailPage)
+            .navigationDestination(for: EntityRoute.self) { route in
+                EntityRecordPage(route: route, store: store, library: library) {
+                    if path.last == route { path.removeLast() }
+                }
+            }
             .sheet(item: $editor) { editor in
                 switch editor {
                 case .person(let record):
-                    let isNew = !store.records.people.contains { $0.id == record.id }
-                    PersonEditor(record: record, isNew: isNew, save: {
+                    PersonEditor(record: record, isNew: true, save: {
                         try store.save($0)
                         category = .people
-                    }, delete: {
-                        try store.deletePerson(record.id)
-                        if path.last == .person(record.id) { path.removeLast() }
-                    })
+                    }, delete: {})
                 case .family(let record):
-                    let members = store.records.memberships.filter { $0.familyID == record.id }
-                    let isNew = !store.records.families.contains { $0.id == record.id }
-                    FamilyEditor(record: record, members: Set(members.map(\.personID)), people: sortedPeople,
-                                 isNew: isNew, save: { family, people in
-                        try store.save(family, people: people)
+                    FamilyEditor(record: record, members: [], people: store.sortedPeople, isNew: true, save: {
+                        try store.save($0, people: $1)
                         category = .families
-                    }, delete: {
-                        try store.deleteFamily(record.id)
-                        if path.last == .family(record.id) { path.removeLast() }
-                    })
+                    }, delete: {})
                 case .house(let record):
-                    HouseEditor(record: record, tags: houseTagChoices, isNew: !store.records.houses.contains { $0.id == record.id },
-                                save: {
+                    HouseEditor(record: record, tags: store.houseTagChoices, isNew: true, save: {
                         try store.save($0)
                         category = .houses
                     })
                 case .membership:
-                    MembershipEditor(people: sortedPeople, families: sortedFamilies, existing: store.records.memberships) {
+                    MembershipEditor(people: store.sortedPeople, families: store.sortedFamilies, existing: store.records.memberships) {
                         try store.add(person: $0, to: $1)
                         category = .families
                     }
@@ -459,51 +475,40 @@ struct EntitiesTab: View {
         }
     }
 
-    private var sortedPeople: [PersonRecord] {
-        store.records.people.sorted {
-            entityOrder($0.birth.value, $1.birth.value, $0.name, $1.name, $0.id, $1.id)
-        }
-    }
 
-    private var sortedFamilies: [FamilyRecord] {
-        store.records.families.sorted {
-            entityOrder($0.creation.value, $1.creation.value, $0.name, $1.name, $0.id, $1.id)
-        }
-    }
+
+
 
     private var peopleList: some View {
-        List(sortedPeople) { person in
-            NavigationLink(value: Detail.person(person.id)) {
+        List(store.sortedPeople) { person in
+            NavigationLink(value: EntityRoute.person(person.id)) {
                 entityRow(person.name, icon: "person.crop.circle", date: person.birth, muted: person.status == .passedAway)
             }
         }
         .overlay {
-            if sortedPeople.isEmpty { ContentUnavailableView("No people", systemImage: "person.crop.circle") }
+            if store.sortedPeople.isEmpty { ContentUnavailableView("No people", systemImage: "person.crop.circle") }
         }
     }
 
     private var familiesList: some View {
-        List(sortedFamilies) { family in
-            NavigationLink(value: Detail.family(family.id)) {
+        List(store.sortedFamilies) { family in
+            NavigationLink(value: EntityRoute.family(family.id)) {
                 entityRow(family.name, icon: "person.2", date: family.creation, muted: family.status == .noLongerExists)
             }
         }
         .overlay {
-            if sortedFamilies.isEmpty { ContentUnavailableView("No families", systemImage: "person.2") }
+            if store.sortedFamilies.isEmpty { ContentUnavailableView("No families", systemImage: "person.2") }
         }
     }
 
-    private var houseTagChoices: [EntityLibraryTag] {
-        store.libraryTags.filter { $0.category == .person || $0.category == .family }
-            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
-    }
+
 
     private var housesList: some View {
         let houses = store.records.houses.sorted {
             entityOrder($0.moveIn.value, $1.moveIn.value, $0.name, $1.name, $0.id, $1.id)
         }
         return List(houses) { house in
-            NavigationLink(value: Detail.house(house.id)) {
+            NavigationLink(value: EntityRoute.house(house.id)) {
                 entityRow(house.name, icon: "house", date: house.moveIn, muted: house.status == .noLongerHolding)
             }
         }
@@ -512,13 +517,67 @@ struct EntitiesTab: View {
         }
     }
 
+    private func entityRow(_ name: String, icon: String, date: EntityDate, muted: Bool) -> some View {
+        let mutedColor = Color(red: 0.6, green: 0.6, blue: 0.6)
+        return HStack(spacing: 8) {
+            Image(systemName: icon).foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            Text(name).font(.subheadline).foregroundStyle(muted ? mutedColor : Color.primary)
+                .lineLimit(1).layoutPriority(1)
+            Spacer(minLength: 2)
+            if let value = date.value {
+                Text((date.accurate ? "" : "≈ ") + entityDateFormat.format(value))
+                    .font(.caption).foregroundStyle(muted ? mutedColor : Color.secondary).lineLimit(1).fixedSize()
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+private struct EntityRecordPage: View {
+    let route: EntityRoute
+    @ObservedObject var store: EntityStore
+    @ObservedObject var library: GroupLibrary
+    let onDelete: () -> Void
+    @State private var editing = false
+
+    var body: some View {
+        information.sheet(isPresented: $editing) {
+            switch route {
+            case .person(let id):
+                if let person = store.records.people.first(where: { $0.id == id }) {
+                    PersonEditor(record: person, isNew: false, save: store.save, delete: {
+                        try store.deletePerson(id)
+                        onDelete()
+                    })
+                }
+            case .family(let id):
+                if let family = store.records.families.first(where: { $0.id == id }) {
+                    let members = store.records.memberships.filter { $0.familyID == id }
+                    FamilyEditor(record: family, members: Set(members.map(\.personID)), people: store.sortedPeople,
+                                 isNew: false, save: store.save, delete: {
+                        try store.deleteFamily(id)
+                        onDelete()
+                    })
+                }
+            case .house(let id):
+                if let house = store.records.houses.first(where: { $0.id == id }) {
+                    HouseEditor(record: house, tags: store.houseTagChoices, isNew: false, save: store.save)
+                }
+            }
+        }
+    }
+
+    private var missingRecord: some View {
+        ContentUnavailableView("Record unavailable", systemImage: "person.crop.circle.badge.questionmark")
+    }
+
     @ViewBuilder
-    private func detailPage(_ detail: Detail) -> some View {
-        switch detail {
+    private var information: some View {
+        switch route {
         case .person(let id):
             if let person = store.records.people.first(where: { $0.id == id }) {
                 let familyIDs = Set(store.records.memberships.filter { $0.personID == id }.map(\.familyID))
-                EntityInformation(title: person.name, edit: { editor = .person(person) }) {
+                EntityInformation(title: person.name, edit: { editing = true }) {
                     EntityInformationField(title: "Name in another language", value: person.otherName)
                     EntityInformationField(title: "Alias", value: person.alias)
                     EntityInformationField(title: "Gender", value: person.gender)
@@ -532,19 +591,19 @@ struct EntitiesTab: View {
                     }
                     if !familyIDs.isEmpty {
                         Section("Families") {
-                            ForEach(sortedFamilies.filter { familyIDs.contains($0.id) }) { family in
-                                Text(family.name)
+                            ForEach(store.sortedFamilies.filter { familyIDs.contains($0.id) }) { family in
+                                NavigationLink(family.name, value: EntityRoute.family(family.id))
                             }
                         }
                     }
                 }
-            }
+            } else { missingRecord }
         case .family(let id):
             if let family = store.records.families.first(where: { $0.id == id }) {
                 let personIDs = Set(store.records.memberships.filter { $0.familyID == id }.map(\.personID))
-                let members = sortedPeople.filter { personIDs.contains($0.id) && $0.id != family.headID }
-                    + sortedPeople.filter { $0.id == family.headID }
-                EntityInformation(title: family.name, edit: { editor = .family(family) }) {
+                let members = store.sortedPeople.filter { personIDs.contains($0.id) && $0.id != family.headID }
+                    + store.sortedPeople.filter { $0.id == family.headID }
+                EntityInformation(title: family.name, edit: { editing = true }) {
                     EntityInformationField(title: "Family name in another language", value: family.otherName)
                     EntityInformationField(title: "Alias", value: family.alias)
                     EntityInformationDate(title: "Date Created", date: family.creation)
@@ -557,7 +616,7 @@ struct EntitiesTab: View {
                     if !members.isEmpty {
                         Section {
                             ForEach(members) { person in
-                                Text(person.name)
+                                NavigationLink(person.name, value: EntityRoute.person(person.id))
                             }
                         } header: {
                             Text("Members")
@@ -569,10 +628,10 @@ struct EntitiesTab: View {
                         Section("Note") { Text(family.note) }
                     }
                 }
-            }
+            } else { missingRecord }
         case .house(let id):
             if let house = store.records.houses.first(where: { $0.id == id }) {
-                EntityInformation(title: house.name, edit: { editor = .house(house) }) {
+                EntityInformation(title: house.name, edit: { editing = true }) {
                     if !house.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("Address") { Text(house.address) }
                     }
@@ -593,48 +652,34 @@ struct EntitiesTab: View {
                     Section("Photos") {
                         EntityPhotosLink(library: library, tag: tag, identifierPrefix: "house")
                     }
-                    let applied = houseTagChoices.filter { house.tagIDs?.contains($0.id) == true }
+                    let applied = store.houseTagChoices.filter { house.tagIDs?.contains($0.id) == true }
                     let familyTags = applied.filter { $0.category == .family }
                     let personTags = applied.filter { $0.category == .person }
                     if !familyTags.isEmpty {
                         Section("Family tags") {
-                            ForEach(familyTags) { Text($0.label) }
+                            ForEach(familyTags) { NavigationLink($0.label, value: EntityRoute.family($0.id)) }
                         }
                     }
                     if !personTags.isEmpty {
                         Section("Person tags") {
-                            ForEach(personTags) { Text($0.label) }
+                            ForEach(personTags) { NavigationLink($0.label, value: EntityRoute.person($0.id)) }
                         }
                     }
                     if !house.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("Note") { Text(house.note) }
                     }
                 }
-            }
+            } else { missingRecord }
         }
     }
 
-    private func entityRow(_ name: String, icon: String, date: EntityDate, muted: Bool) -> some View {
-        let mutedColor = Color(red: 0.6, green: 0.6, blue: 0.6)
-        return HStack(spacing: 8) {
-            Image(systemName: icon).foregroundStyle(Color.accentColor).accessibilityHidden(true)
-            Text(name).font(.subheadline).foregroundStyle(muted ? mutedColor : Color.primary)
-                .lineLimit(1).layoutPriority(1)
-            Spacer(minLength: 2)
-            if let value = date.value {
-                Text((date.accurate ? "" : "≈ ") + entityDateFormat.format(value))
-                    .font(.caption).foregroundStyle(muted ? mutedColor : Color.secondary).lineLimit(1).fixedSize()
-            }
-        }
-        .contentShape(Rectangle())
-    }
 }
 
 struct EventTimelineTab: View {
     @ObservedObject var store: EntityStore
     @ObservedObject var library: GroupLibrary
     let openSettings: () -> Void
-    @State private var path: [UUID] = []
+    @State private var path = NavigationPath()
     @State private var editing: EventRecord?
 
     private var events: [EventRecord] {
@@ -694,18 +739,23 @@ struct EventTimelineTab: View {
                         if !personIDs.isEmpty {
                             Section("People") {
                                 ForEach(people.filter { personIDs.contains($0.id) }) { person in
-                                    Text(person.name)
+                                    NavigationLink(person.name, value: EntityRoute.person(person.id))
                                 }
                             }
                         }
                         if !familyIDs.isEmpty {
                             Section("Families") {
                                 ForEach(store.records.families.filter { familyIDs.contains($0.id) }) { family in
-                                    Text(family.name)
+                                    NavigationLink(family.name, value: EntityRoute.family(family.id))
                                 }
                             }
                         }
                     }
+                }
+            }
+            .navigationDestination(for: EntityRoute.self) { route in
+                EntityRecordPage(route: route, store: store, library: library) {
+                    if !path.isEmpty { path.removeLast() }
                 }
             }
             .sheet(item: $editing) { event in
@@ -713,7 +763,7 @@ struct EventTimelineTab: View {
                 EventEditor(record: event, familyIDs: linkedFamilies(event.id), personIDs: linkedPeople(event.id),
                             families: store.records.families, people: people, isNew: isNew, save: store.save) {
                     try store.deleteEvent(event.id)
-                    if path.last == event.id { path.removeLast() }
+                    if !path.isEmpty { path.removeLast() }
                 }
             }
         }
