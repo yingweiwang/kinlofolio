@@ -1,4 +1,5 @@
 import SwiftUI
+import KinlofolioCatalog
 
 private struct EntityDate: Codable {
     var value: Date?
@@ -373,6 +374,7 @@ struct EntitiesTab: View {
 
     let openSettings: () -> Void
     @ObservedObject var store: EntityStore
+    @ObservedObject var library: GroupLibrary
     @State private var category: Category = .people
     @State private var editor: Editor?
     @State private var path: [Detail] = []
@@ -520,6 +522,7 @@ struct EntitiesTab: View {
                     EntityInformationField(title: "Gender", value: person.gender)
                     EntityInformationDate(title: "Date of Birth", date: person.birth)
                     EntityInformationDate(title: "Date of Death", date: person.death)
+                    PersonPhotosLink(library: library, person: person)
                     if !person.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("Bio") { Text(person.bio) }
                     }
@@ -577,17 +580,21 @@ struct EntitiesTab: View {
                     if house.status == .noLongerHolding {
                         EntityInformationDate(title: "Move-out Date", date: house.moveOut)
                     }
+                    let applied = houseTagChoices.filter { house.tagIDs?.contains($0.id) == true }
+                    let familyTags = applied.filter { $0.category == .family }
+                    let personTags = applied.filter { $0.category == .person }
+                    if !familyTags.isEmpty {
+                        Section("Family tags") {
+                            ForEach(familyTags) { Text($0.label) }
+                        }
+                    }
+                    if !personTags.isEmpty {
+                        Section("Person tags") {
+                            ForEach(personTags) { Text($0.label) }
+                        }
+                    }
                     if !house.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("Note") { Text(house.note) }
-                    }
-                    let applied = houseTagChoices.filter { house.tagIDs?.contains($0.id) == true }
-                    ForEach([EntityLibraryTag.Category.person, .family], id: \.self) { category in
-                        let tags = applied.filter { $0.category == category }
-                        if !tags.isEmpty {
-                            Section(category.rawValue + "s") {
-                                ForEach(tags) { Text($0.label) }
-                            }
-                        }
                     }
                 }
             }
@@ -791,6 +798,60 @@ private let entityCalendar: Calendar = {
 }()
 private let entityDateFormat = Date.FormatStyle(date: .abbreviated, time: .omitted,
                                                 calendar: entityCalendar, timeZone: entityTimeZone)
+
+private struct PersonPhotosLink: View {
+    @ObservedObject var library: GroupLibrary
+    let person: PersonRecord
+
+    private var photos: [ItemSummary] {
+        let tag = EntityLibraryTag(id: person.id, category: .person, alias: person.alias, fallback: person.name)
+        _ = library.revision
+        return library.photosTagged(tag.catalogID(in: library.group))
+    }
+
+    var body: some View {
+        NavigationLink {
+            PersonPhotosView(library: library, photos: photos)
+        } label: {
+            Text("Photos")
+        }
+        .disabled(photos.isEmpty)
+        .accessibilityIdentifier("person.photos")
+    }
+}
+
+private struct PersonPhotosView: View {
+    @ObservedObject var library: GroupLibrary
+    let photos: [ItemSummary]
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 2)], spacing: 2) {
+                ForEach(photos) { photo in
+                    NavigationLink {
+                        PhotoDetailView(library: library, itemID: photo.id, audience: library.group.audience)
+                    } label: {
+                        Color(uiColor: .secondarySystemFill)
+                            .aspectRatio(1, contentMode: .fit)
+                            .overlay {
+                                if let image = ThumbnailCache.image(root: library.directory, relative: photo.thumbnailPath ?? photo.originalPath) {
+                                    Image(uiImage: image).resizable().scaledToFill().allowsHitTesting(false)
+                                } else {
+                                    Image(systemName: "photo").foregroundStyle(.secondary)
+                                }
+                            }
+                            .clipped()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("person.photo")
+                    .accessibilityLabel(photo.title ?? photo.caption ?? "Photo")
+                }
+            }
+        }
+        .navigationTitle("Photos")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
 
 private struct EntityInformation<Content: View>: View {
     let title: String

@@ -78,7 +78,7 @@ private struct PrototypeHome: View {
             .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right.fill") }
             .tag(Tab.chats)
 
-            EntitiesTab(openSettings: openSettings, store: entityStore)
+            EntitiesTab(openSettings: openSettings, store: entityStore, library: libraries.library(for: group))
             .tabItem { Label("Entities", systemImage: "person.2.crop.square.stack.fill") }
             .tag(Tab.entities)
 

@@ -262,6 +262,13 @@ final class GroupLibrary: ObservableObject {
         revision += 1
     }
 
+    func photosTagged(_ tagID: UUID) -> [ItemSummary] {
+        guard let catalog else { return [] }
+        var query = LibraryQuery(kinds: [.photo], limit: 500)
+        query.tagAll = [tagID]
+        return (try? catalog.search(query)) ?? []
+    }
+
     func reloadMemories(text: String, browse: MemoryBrowse, filters: LibraryFilters = LibraryFilters(), matchingTagIDs: [UUID] = []) {
         guard let catalog else { return }
         do {
