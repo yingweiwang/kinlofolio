@@ -1,4 +1,5 @@
 import SwiftUI
+import KinlofolioCatalog
 
 private struct EntityDate: Codable {
     var value: Date?
@@ -301,6 +302,7 @@ struct EntitiesTab: View {
 
     let openSettings: () -> Void
     @ObservedObject var store: EntityStore
+    @ObservedObject var library: GroupLibrary
     @State private var category: Category = .people
     @State private var editor: Editor?
     @State private var path: [Detail] = []
@@ -473,6 +475,16 @@ struct EntitiesTab: View {
                     if !family.history.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("History") { Text(family.history) }
                     }
+                    let familyTag = EntityLibraryTag(id: family.id, category: .family,
+                                                     alias: family.alias, fallback: family.name)
+                    Section("Photos") {
+                        NavigationLink {
+                            FamilyPhotosView(library: library, familyTag: familyTag)
+                        } label: {
+                            Label("Photos", systemImage: "photo.on.rectangle")
+                        }
+                        .disabled(library.photos(taggedWith: familyTag, limit: 1).isEmpty)
+                    }
                     if !members.isEmpty {
                         Section("Members") {
                             ForEach(members) { person in
@@ -528,6 +540,49 @@ struct EntitiesTab: View {
             }
         }
         .contentShape(Rectangle())
+    }
+}
+
+private struct FamilyPhotosView: View {
+    @ObservedObject var library: GroupLibrary
+    let familyTag: EntityLibraryTag
+    @State private var selectedPhoto: ItemSummary?
+
+    var body: some View {
+        let photos = library.photos(taggedWith: familyTag)
+        List(photos) { photo in
+            Button {
+                selectedPhoto = photo
+            } label: {
+                HStack {
+                    Group {
+                        if let image = ThumbnailCache.image(root: library.directory,
+                                                            relative: photo.thumbnailPath ?? photo.originalPath) {
+                            Image(uiImage: image).resizable().scaledToFill()
+                        } else {
+                            Image(systemName: "photo")
+                        }
+                    }
+                    .frame(width: 56, height: 56)
+                    .clipped()
+                    VStack(alignment: .leading) {
+                        Text(photo.title ?? photo.caption ?? photo.filename ?? "Photo")
+                        Text(photo.dateText).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .overlay {
+            if photos.isEmpty { ContentUnavailableView("No tagged photos", systemImage: "photo") }
+        }
+        .navigationTitle("Photos")
+        .fullScreenCover(item: $selectedPhoto) { photo in
+            PhotoBrowser(library: library, itemID: photo.id, audience: familyTag.label,
+                         showsClose: true, photos: photos) {
+                selectedPhoto = nil
+            }
+        }
     }
 }
 
