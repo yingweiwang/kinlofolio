@@ -589,6 +589,10 @@ struct EntitiesTab: View {
                     if house.status == .noLongerHolding {
                         EntityInformationDate(title: "Move-out Date", date: house.moveOut)
                     }
+                    let tag = EntityLibraryTag(id: house.id, category: .house, alias: "", fallback: house.name)
+                    Section("Photos") {
+                        EntityPhotosLink(library: library, tag: tag, identifierPrefix: "house")
+                    }
                     let applied = houseTagChoices.filter { house.tagIDs?.contains($0.id) == true }
                     let familyTags = applied.filter { $0.category == .family }
                     let personTags = applied.filter { $0.category == .person }
