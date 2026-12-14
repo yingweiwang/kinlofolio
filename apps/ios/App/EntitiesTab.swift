@@ -65,6 +65,8 @@ private struct FamilyRecord: Codable, Identifiable {
         try values.encodeIfPresent(headID, forKey: .headID)
         try values.encode(alias, forKey: .alias)
         try values.encode(note, forKey: .note)
+        // Earlier builds still require this key when loading the entire entity store.
+        try values.encode(note, forKey: .history)
     }
 }
 
@@ -522,7 +524,9 @@ struct EntitiesTab: View {
                     EntityInformationField(title: "Gender", value: person.gender)
                     EntityInformationDate(title: "Date of Birth", date: person.birth)
                     EntityInformationDate(title: "Date of Death", date: person.death)
-                    PersonPhotosLink(library: library, person: person)
+                    let tag = EntityLibraryTag(id: person.id, category: .person,
+                                               alias: person.alias, fallback: person.name)
+                    EntityPhotosLink(library: library, tag: tag, identifierPrefix: "person")
                     if !person.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("Bio") { Text(person.bio) }
                     }
@@ -545,6 +549,11 @@ struct EntitiesTab: View {
                     EntityInformationField(title: "Alias", value: family.alias)
                     EntityInformationDate(title: "Date Created", date: family.creation)
                     EntityInformationDate(title: "Date Vanished", date: family.disappearance)
+                    let tag = EntityLibraryTag(id: family.id, category: .family,
+                                               alias: family.alias, fallback: family.name)
+                    Section("Photos") {
+                        EntityPhotosLink(library: library, tag: tag, identifierPrefix: "family")
+                    }
                     if !members.isEmpty {
                         Section {
                             ForEach(members) { person in
@@ -799,30 +808,31 @@ private let entityCalendar: Calendar = {
 private let entityDateFormat = Date.FormatStyle(date: .abbreviated, time: .omitted,
                                                 calendar: entityCalendar, timeZone: entityTimeZone)
 
-private struct PersonPhotosLink: View {
+private struct EntityPhotosLink: View {
     @ObservedObject var library: GroupLibrary
-    let person: PersonRecord
+    let tag: EntityLibraryTag
+    let identifierPrefix: String
 
     private var photos: [ItemSummary] {
-        let tag = EntityLibraryTag(id: person.id, category: .person, alias: person.alias, fallback: person.name)
         _ = library.revision
         return library.photosTagged(tag.catalogID(in: library.group))
     }
 
     var body: some View {
         NavigationLink {
-            PersonPhotosView(library: library, photos: photos)
+            EntityPhotosView(library: library, photos: photos, identifierPrefix: identifierPrefix)
         } label: {
             Text("Photos")
         }
         .disabled(photos.isEmpty)
-        .accessibilityIdentifier("person.photos")
+        .accessibilityIdentifier("\(identifierPrefix).photos")
     }
 }
 
-private struct PersonPhotosView: View {
+private struct EntityPhotosView: View {
     @ObservedObject var library: GroupLibrary
     let photos: [ItemSummary]
+    let identifierPrefix: String
 
     var body: some View {
         ScrollView {
@@ -843,7 +853,7 @@ private struct PersonPhotosView: View {
                             .clipped()
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("person.photo")
+                    .accessibilityIdentifier("\(identifierPrefix).photo")
                     .accessibilityLabel(photo.title ?? photo.caption ?? "Photo")
                 }
             }
