@@ -82,7 +82,7 @@ private struct PrototypeHome: View {
             .tabItem { Label("Entities", systemImage: "person.2.crop.square.stack.fill") }
             .tag(Tab.entities)
 
-            EventTimelineTab(store: entityStore, openSettings: openSettings)
+            EventTimelineTab(store: entityStore, library: libraries.library(for: group), openSettings: openSettings)
             .tabItem { Label("Timeline", systemImage: "calendar.badge.clock") }
             .tag(Tab.timeline)
 

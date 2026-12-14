@@ -632,6 +632,7 @@ struct EntitiesTab: View {
 
 struct EventTimelineTab: View {
     @ObservedObject var store: EntityStore
+    @ObservedObject var library: GroupLibrary
     let openSettings: () -> Void
     @State private var path: [UUID] = []
     @State private var editing: EventRecord?
@@ -684,6 +685,11 @@ struct EventTimelineTab: View {
                         EntityInformationField(title: "Alias", value: event.alias)
                         if let note = event.note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Section("Note") { Text(note) }
+                        }
+                        let tag = EntityLibraryTag(id: event.id, category: .event,
+                                                   alias: event.alias, fallback: event.description)
+                        Section("Photos") {
+                            EntityPhotosLink(library: library, tag: tag, identifierPrefix: "event")
                         }
                         if !personIDs.isEmpty {
                             Section("People") {
