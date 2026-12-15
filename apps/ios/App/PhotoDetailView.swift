@@ -365,19 +365,12 @@ private struct MemoryVideoPlayer: View {
     @State private var failed = false
 
     var body: some View {
-        Group {
+        ZStack {
+            Color.black
             if failed {
                 ContentUnavailableView("Video unavailable", systemImage: "video.slash")
             } else if let player, let playerItem = player.currentItem {
                 MemoryVideoControls(player: player)
-                    .overlay {
-                        if !started {
-                            ProgressView("Loading video")
-                                .tint(.white)
-                                .foregroundStyle(.white)
-                                .allowsHitTesting(false)
-                        }
-                    }
                     .onReceive(playerItem.publisher(for: \.status, options: [.initial, .new])
                         .receive(on: DispatchQueue.main)) { status in
                         guard self.player === player else { return }
@@ -388,6 +381,12 @@ private struct MemoryVideoPlayer: View {
                             failed = true
                         }
                     }
+            }
+            if !started && !failed {
+                ProgressView("Loading video")
+                    .tint(.white)
+                    .foregroundStyle(.white)
+                    .allowsHitTesting(false)
             }
         }
         .accessibilityElement(children: .contain)
