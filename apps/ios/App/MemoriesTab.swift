@@ -137,9 +137,11 @@ struct MemoriesTab: View {
             }
         }
         .fullScreenCover(item: $viewerPhoto) { photo in
-            PhotoBrowser(library: library, itemID: photo.id, audience: group.audience, showsClose: true) {
+            PhotoBrowser(library: library, itemID: photo.id, audience: group.audience, showsClose: true,
+                         selectedVideo: photo.kind == .video ? photo : nil) {
                 viewerPhoto = nil
             }
+            .id(photo.id)
         }
         .overlay { if importing { SwiftUI.ProgressView("Importing").padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
         .onChange(of: photoItems) { _, items in importPhotos(items) }
@@ -256,59 +258,57 @@ struct MemoriesTab: View {
     }
 
     private func photoCell(_ item: ItemSummary) -> some View {
-        Color(uiColor: .secondarySystemFill)
-            .aspectRatio(1, contentMode: .fit)
-            .overlay {
-                if let image = ThumbnailCache.image(root: library.directory, relative: item.thumbnailPath ?? item.originalPath) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .allowsHitTesting(false)
-                } else {
-                    Image(systemName: "photo").foregroundStyle(.secondary)
-                }
+        Button {
+            if multiSelect {
+                if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) }
+            } else {
+                viewerPhoto = item
             }
-            .overlay(alignment: .bottomTrailing) {
-                if !multiSelect {
-                    Button {
-                        library.setFavorite(!item.favorite, items: [item.id])
-                    } label: {
-                        Image(systemName: item.favorite ? "heart.fill" : "heart")
-                            .font(.caption.weight(.semibold))
+        } label: {
+            Color(uiColor: .secondarySystemFill)
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    if let image = ThumbnailCache.image(root: library.directory, relative: item.thumbnailPath ?? item.originalPath) {
+                        Image(uiImage: image).resizable().scaledToFill().allowsHitTesting(false)
+                    } else {
+                        Image(systemName: item.kind == .video ? "video" : "photo").foregroundStyle(.secondary)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if multiSelect {
+                        Image(systemName: picked.contains(item.id) ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(.white)
                             .shadow(radius: 2)
                             .padding(5)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.favorite ? "Unfavourite" : "Favourite")
                 }
-            }
-            .overlay(alignment: .topLeading) {
-                if multiSelect {
-                    Image(systemName: picked.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                .overlay(alignment: .bottomLeading) {
+                    if item.kind == .video {
+                        VideoThumbnailBadge(library: library, item: item)
+                    }
+                }
+                .clipped()
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(item.kind == .video ? "memory.video" : "memory.photo")
+        .accessibilityLabel("\(item.title ?? item.caption ?? (item.kind == .video ? "Video" : "Photo")), \(item.dateText), \(group.audience)")
+        .accessibilityValue(PreviewLaunch.flag("KFVerifyPhotoSelection") ? item.id.uuidString : "")
+        .overlay(alignment: .bottomTrailing) {
+            if !multiSelect {
+                Button {
+                    library.setFavorite(!item.favorite, items: [item.id])
+                } label: {
+                    Image(systemName: item.favorite ? "heart.fill" : "heart")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .shadow(radius: 2)
                         .padding(5)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.favorite ? "Unfavourite" : "Favourite")
             }
-            .overlay(alignment: .bottomLeading) {
-                if item.kind == .video {
-                    VideoThumbnailBadge(library: library, item: item)
-                }
-            }
-            .clipped()
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if multiSelect {
-                    if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) }
-                } else {
-                    viewerPhoto = item
-                }
-            }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("memory.photo")
-            .accessibilityLabel("\(item.title ?? item.caption ?? (item.kind == .video ? "Video" : "Photo")), \(item.dateText), \(group.audience)")
-            .accessibilityValue(PreviewLaunch.flag("KFVerifyPhotoSelection") ? item.id.uuidString : "")
+        }
     }
 
     @ToolbarContentBuilder

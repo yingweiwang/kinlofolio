@@ -168,17 +168,19 @@ struct PhotoBrowser: View {
     @ObservedObject var library: GroupLibrary
     let itemID: UUID
     let audience: String
+    private let selectedVideo: ItemSummary?
     var showsClose: Bool
     var onClose: () -> Void
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var currentID: UUID
     @State private var showInspector: Bool
 
-    init(library: GroupLibrary, itemID: UUID, audience: String, showsClose: Bool, onClose: @escaping () -> Void) {
+    init(library: GroupLibrary, itemID: UUID, audience: String, showsClose: Bool, selectedVideo: ItemSummary? = nil, onClose: @escaping () -> Void) {
         self.library = library
         self.itemID = itemID
         self.audience = audience
         self.showsClose = showsClose
+        self.selectedVideo = selectedVideo
         self.onClose = onClose
         _currentID = State(initialValue: itemID)
         _showInspector = State(initialValue: false)
@@ -186,7 +188,9 @@ struct PhotoBrowser: View {
 
     private var wide: Bool { horizontalSize == .regular }
     private var items: [ItemSummary] { library.memories }
-    private var current: ItemSummary? { items.first { $0.id == currentID } ?? items.first { $0.id == itemID } }
+    private var current: ItemSummary? {
+        items.first { $0.id == currentID } ?? selectedVideo ?? items.first { $0.id == itemID }
+    }
     private var editorID: UUID { current?.id ?? itemID }
 
     var body: some View {
@@ -217,7 +221,10 @@ struct PhotoBrowser: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if showsClose {
-                    ToolbarItem(placement: .cancellationAction) { Button("Close", action: onClose) }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close", action: onClose)
+                            .accessibilityValue(PreviewLaunch.flag("KFVerifyPhotoSelection") ? editorID.uuidString : "")
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { showInspector.toggle() } label: {
@@ -248,12 +255,23 @@ struct PhotoBrowser: View {
             .id(editorID)
     }
 
+    @ViewBuilder
     private func photoWell(_ size: CGSize) -> some View {
+        if let selectedVideo {
+            MemoryVideoPlayer(root: library.directory, item: selectedVideo)
+                .frame(width: max(size.width, 1), height: max(size.height, 1))
+                .background(Color.black)
+        } else {
+            pagedMedia(size)
+        }
+    }
+
+    private func pagedMedia(_ size: CGSize) -> some View {
         let width = max(size.width, 1)
         let height = max(size.height, 1)
         return TabView(selection: $currentID) {
             ForEach(items) { item in
-                Group {
+                ZStack {
                     if item.kind == .video {
                         if item.id == currentID {
                             MemoryVideoPlayer(root: library.directory, item: item)
@@ -264,6 +282,7 @@ struct PhotoBrowser: View {
                         FittedPhoto(library: library, item: item, audience: audience, width: width, height: height)
                     }
                 }
+                .frame(width: width, height: height)
                 .tag(item.id)
             }
         }
@@ -371,6 +390,8 @@ private struct MemoryVideoPlayer: View {
                     }
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("memory.video.player.\(item.id.uuidString)")
         .onAppear {
             guard player == nil else { return }
             do {
