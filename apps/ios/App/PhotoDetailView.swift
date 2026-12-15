@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import Combine
 import UniformTypeIdentifiers
 import KinlofolioCatalog
 import KinlofolioLibrary
@@ -341,21 +342,44 @@ private struct MemoryVideoPlayer: View {
     let item: ItemSummary
     @State private var movie: PlayableMovie?
     @State private var player: AVPlayer?
+    @State private var started = false
+    @State private var failed = false
 
     var body: some View {
         Group {
-            if let player {
-                VideoPlayer(player: player)
-            } else {
+            if failed {
                 ContentUnavailableView("Video unavailable", systemImage: "video.slash")
+            } else if let player, let playerItem = player.currentItem {
+                MemoryVideoControls(player: player)
+                    .overlay {
+                        if !started {
+                            ProgressView("Loading video")
+                                .tint(.white)
+                                .foregroundStyle(.white)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .onReceive(playerItem.publisher(for: \.status, options: [.initial, .new])
+                        .receive(on: DispatchQueue.main)) { status in
+                        guard self.player === player else { return }
+                        if status == .readyToPlay && !started {
+                            started = true
+                            player.play()
+                        } else if status == .failed {
+                            failed = true
+                        }
+                    }
             }
         }
         .onAppear {
-            guard player == nil, let file = try? PlayableMovie(root: root, item: item) else { return }
-            let videoPlayer = AVPlayer(url: file.url)
-            movie = file
-            player = videoPlayer
-            videoPlayer.play()
+            guard player == nil else { return }
+            do {
+                let file = try PlayableMovie(root: root, item: item)
+                movie = file
+                player = AVPlayer(url: file.url)
+            } catch {
+                failed = true
+            }
         }
         .onDisappear {
             player?.pause()
@@ -363,7 +387,23 @@ private struct MemoryVideoPlayer: View {
             player = nil
             movie?.remove()
             movie = nil
+            started = false
+            failed = false
         }
+    }
+}
+
+private struct MemoryVideoControls: UIViewControllerRepresentable {
+    let player: AVPlayer
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        if controller.player !== player { controller.player = player }
     }
 }
 
