@@ -363,6 +363,7 @@ private struct MemoryVideoPlayer: View {
     @State private var player: AVPlayer?
     @State private var started = false
     @State private var failed = false
+    @State private var audioSessionActive = false
 
     var body: some View {
         ZStack {
@@ -376,6 +377,14 @@ private struct MemoryVideoPlayer: View {
                         guard self.player === player else { return }
                         if status == .readyToPlay && !started {
                             started = true
+                            let session = AVAudioSession.sharedInstance()
+                            do {
+                                try session.setCategory(.playback, mode: .moviePlayback)
+                                try session.setActive(true)
+                                audioSessionActive = true
+                            } catch {
+                                // Let silent videos remain playable if audio activation fails.
+                            }
                             player.play()
                         } else if status == .failed {
                             failed = true
@@ -405,6 +414,10 @@ private struct MemoryVideoPlayer: View {
             player?.pause()
             player?.replaceCurrentItem(with: nil)
             player = nil
+            if audioSessionActive {
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                audioSessionActive = false
+            }
             movie?.remove()
             movie = nil
             started = false
