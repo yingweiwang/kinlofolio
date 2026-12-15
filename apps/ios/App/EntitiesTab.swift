@@ -607,7 +607,9 @@ private struct EntityRecordPage: View {
         case .family(let id):
             if let family = store.records.families.first(where: { $0.id == id }) {
                 let personIDs = Set(store.records.memberships.filter { $0.familyID == id }.map(\.personID))
-                let members = store.sortedPeople.filter { personIDs.contains($0.id) }
+                let people = store.sortedPeople
+                let members = people.filter { personIDs.contains($0.id) && $0.id != family.headID }
+                    + people.filter { $0.id == family.headID }
                 EntityInformation(title: family.name, titleInContent: true, edit: { editing = true }) {
                     EntityInformationField(title: "Family name in another language", value: family.otherName)
                     EntityInformationField(title: "Alias", value: family.alias)
@@ -625,6 +627,8 @@ private struct EntityRecordPage: View {
                             }
                         } header: {
                             Text("Members")
+                        } footer: {
+                            Text("Members are listed from youngest to oldest. The family head appears last.")
                         }
                     }
                     if !family.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
