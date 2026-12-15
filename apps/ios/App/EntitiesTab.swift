@@ -187,7 +187,6 @@ final class EntityStore: ObservableObject {
 
     var audienceFamilies: [EntityLibraryTag] {
         libraryTags.filter { $0.category == .family }
-            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
     }
 
     var defaultAudience: EntityLibraryTag? {
@@ -323,16 +322,16 @@ final class EntityStore: ObservableObject {
     }
 
     var libraryTags: [EntityLibraryTag] {
-        let families = records.families.map {
+        let families = sortedFamilies.map {
             EntityLibraryTag(id: $0.id, category: .family, alias: $0.alias, fallback: $0.name)
         }
-        let people = records.people.map {
+        let people = sortedPeople.map {
             EntityLibraryTag(id: $0.id, category: .person, alias: $0.alias, fallback: $0.name)
         }
-        let events = records.events.map {
+        let events = sortedEvents.map {
             EntityLibraryTag(id: $0.id, category: .event, alias: $0.alias, fallback: $0.description)
         }
-        let houses = records.houses.map {
+        let houses = sortedHouses.map {
             EntityLibraryTag(id: $0.id, category: .house, alias: "", fallback: $0.name)
         }
         return families + people + events + houses
@@ -360,20 +359,27 @@ private extension EntityStore {
             entityOrder($0.birth.value, $1.birth.value, $0.name, $1.name, $0.id, $1.id)
         }
     }
-}
 
-private extension EntityStore {
     var sortedFamilies: [FamilyRecord] {
         records.families.sorted {
             entityOrder($0.creation.value, $1.creation.value, $0.name, $1.name, $0.id, $1.id)
         }
     }
-}
 
-private extension EntityStore {
+    var sortedHouses: [HouseRecord] {
+        records.houses.sorted {
+            entityOrder($0.moveIn.value, $1.moveIn.value, $0.name, $1.name, $0.id, $1.id)
+        }
+    }
+
+    var sortedEvents: [EventRecord] {
+        records.events.sorted {
+            entityOrder($0.date.value, $1.date.value, $0.description, $1.description, $0.id, $1.id)
+        }
+    }
+
     var houseTagChoices: [EntityLibraryTag] {
         libraryTags.filter { $0.category == .person || $0.category == .family }
-            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
     }
 }
 
@@ -504,9 +510,7 @@ struct EntitiesTab: View {
 
 
     private var housesList: some View {
-        let houses = store.records.houses.sorted {
-            entityOrder($0.moveIn.value, $1.moveIn.value, $0.name, $1.name, $0.id, $1.id)
-        }
+        let houses = store.sortedHouses
         return List(houses) { house in
             NavigationLink(value: EntityRoute.house(house.id)) {
                 entityRow(house.name, icon: "house", date: house.moveIn, muted: house.status == .noLongerHolding)
@@ -585,7 +589,9 @@ private struct EntityRecordPage: View {
                     EntityInformationDate(title: "Date of Death", date: person.death)
                     let tag = EntityLibraryTag(id: person.id, category: .person,
                                                alias: person.alias, fallback: person.name)
-                    EntityPhotosLink(library: library, tag: tag, identifierPrefix: "person")
+                    Section("Photos") {
+                        EntityPhotosLink(library: library, tag: tag, identifierPrefix: "person")
+                    }
                     if !person.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("Bio") { Text(person.bio) }
                     }
@@ -601,8 +607,7 @@ private struct EntityRecordPage: View {
         case .family(let id):
             if let family = store.records.families.first(where: { $0.id == id }) {
                 let personIDs = Set(store.records.memberships.filter { $0.familyID == id }.map(\.personID))
-                let members = store.sortedPeople.filter { personIDs.contains($0.id) && $0.id != family.headID }
-                    + store.sortedPeople.filter { $0.id == family.headID }
+                let members = store.sortedPeople.filter { personIDs.contains($0.id) }
                 EntityInformation(title: family.name, titleInContent: true, edit: { editing = true }) {
                     EntityInformationField(title: "Family name in another language", value: family.otherName)
                     EntityInformationField(title: "Alias", value: family.alias)
@@ -620,8 +625,6 @@ private struct EntityRecordPage: View {
                             }
                         } header: {
                             Text("Members")
-                        } footer: {
-                            Text("Members are listed by age, youngest first. The family head is always last.")
                         }
                     }
                     if !family.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -682,21 +685,15 @@ struct EventTimelineTab: View {
     @State private var path = NavigationPath()
     @State private var editing: EventRecord?
 
-    private var events: [EventRecord] {
-        store.records.events.sorted {
-            entityOrder($0.date.value, $1.date.value, $0.description, $1.description, $0.id, $1.id)
-        }
-    }
-
     var body: some View {
         NavigationStack(path: $path) {
             List {
                 if let error = store.loadError {
                     Text(error).foregroundStyle(.secondary)
-                } else if events.isEmpty {
+                } else if store.sortedEvents.isEmpty {
                     ContentUnavailableView("No events", systemImage: "calendar")
                 }
-                ForEach(events) { event in
+                ForEach(store.sortedEvents) { event in
                     NavigationLink(value: event.id) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(event.description).lineLimit(2)
@@ -738,14 +735,14 @@ struct EventTimelineTab: View {
                         }
                         if !personIDs.isEmpty {
                             Section("People") {
-                                ForEach(people.filter { personIDs.contains($0.id) }) { person in
+                                ForEach(store.sortedPeople.filter { personIDs.contains($0.id) }) { person in
                                     NavigationLink(person.name, value: EntityRoute.person(person.id))
                                 }
                             }
                         }
                         if !familyIDs.isEmpty {
                             Section("Families") {
-                                ForEach(store.records.families.filter { familyIDs.contains($0.id) }) { family in
+                                ForEach(store.sortedFamilies.filter { familyIDs.contains($0.id) }) { family in
                                     NavigationLink(family.name, value: EntityRoute.family(family.id))
                                 }
                             }
@@ -761,17 +758,11 @@ struct EventTimelineTab: View {
             .sheet(item: $editing) { event in
                 let isNew = !store.records.events.contains { $0.id == event.id }
                 EventEditor(record: event, familyIDs: linkedFamilies(event.id), personIDs: linkedPeople(event.id),
-                            families: store.records.families, people: people, isNew: isNew, save: store.save) {
+                            families: store.sortedFamilies, people: store.sortedPeople, isNew: isNew, save: store.save) {
                     try store.deleteEvent(event.id)
                     if !path.isEmpty { path.removeLast() }
                 }
             }
-        }
-    }
-
-    private var people: [PersonRecord] {
-        store.records.people.sorted {
-            entityOrder(nil, nil, $0.name, $1.name, $0.id, $1.id)
         }
     }
 

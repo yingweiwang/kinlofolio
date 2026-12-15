@@ -470,9 +470,7 @@ struct EntityTagPicker: View {
                 }
             }
             .pickerStyle(.segmented)
-            let tags = entities.libraryTags.filter { $0.category == category }.sorted {
-                $0.label.localizedStandardCompare($1.label) == .orderedAscending
-            }
+            let tags = entities.libraryTags.filter { $0.category == category }
             if tags.isEmpty {
                 Text("No records in this category").foregroundStyle(.secondary)
             }
