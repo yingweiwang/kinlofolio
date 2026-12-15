@@ -647,6 +647,19 @@ struct BatchPhotoInformation: View {
                 LibraryItemTagSection(library: library, tagIDs: commonIDs(.tags, in: details)) {
                     editing = .tags
                 }
+                if let first = details.first {
+                    let sharedDate = details.allSatisfy { $0.effectiveDate == first.effectiveDate }
+                    let sharedFileDate = details.allSatisfy { $0.fileDate == first.fileDate }
+                    Section("Date") {
+                        LabeledContent("File Date", value: sharedFileDate
+                            ? (first.fileDate?.displayText(in: .current) ?? "Unknown") : "Multiple dates")
+                        LabeledContent("Date", value: sharedDate
+                            ? (first.effectiveDate?.displayText(in: .current) ?? first.summary.dateText) : "Multiple dates")
+                        DateEditor(initial: sharedDate ? first.effectiveDate : nil) { date in
+                            library.setUserDate(date, items: itemIDs)
+                        }
+                    }
+                }
                 Section {
                     Button("Delete all selected", role: .destructive) { confirmingDeletion = true }
                         .disabled(visibleIDs.isEmpty)
