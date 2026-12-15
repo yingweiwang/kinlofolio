@@ -577,7 +577,7 @@ private struct EntityRecordPage: View {
         case .person(let id):
             if let person = store.records.people.first(where: { $0.id == id }) {
                 let familyIDs = Set(store.records.memberships.filter { $0.personID == id }.map(\.familyID))
-                EntityInformation(title: person.name, titleDisplayMode: .inline, edit: { editing = true }) {
+                EntityInformation(title: person.name, titleInContent: true, edit: { editing = true }) {
                     EntityInformationField(title: "Name in another language", value: person.otherName)
                     EntityInformationField(title: "Alias", value: person.alias)
                     EntityInformationField(title: "Gender", value: person.gender)
@@ -603,7 +603,7 @@ private struct EntityRecordPage: View {
                 let personIDs = Set(store.records.memberships.filter { $0.familyID == id }.map(\.personID))
                 let members = store.sortedPeople.filter { personIDs.contains($0.id) && $0.id != family.headID }
                     + store.sortedPeople.filter { $0.id == family.headID }
-                EntityInformation(title: family.name, titleDisplayMode: .inline, edit: { editing = true }) {
+                EntityInformation(title: family.name, titleInContent: true, edit: { editing = true }) {
                     EntityInformationField(title: "Family name in another language", value: family.otherName)
                     EntityInformationField(title: "Alias", value: family.alias)
                     EntityInformationDate(title: "Date Created", date: family.creation)
@@ -631,7 +631,7 @@ private struct EntityRecordPage: View {
             } else { missingRecord }
         case .house(let id):
             if let house = store.records.houses.first(where: { $0.id == id }) {
-                EntityInformation(title: house.name, titleDisplayMode: .inline, edit: { editing = true }) {
+                EntityInformation(title: house.name, titleInContent: true, edit: { editing = true }) {
                     if !house.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("Address") { Text(house.address) }
                     }
@@ -930,14 +930,25 @@ private struct EntityPhotosView: View {
 
 private struct EntityInformation<Content: View>: View {
     let title: String
-    var titleDisplayMode: NavigationBarItem.TitleDisplayMode = .automatic
+    var titleInContent = false
     let edit: () -> Void
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        List { content() }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(titleDisplayMode)
+        List {
+            if titleInContent {
+                Text(title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("entity.information.title")
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            content()
+        }
+            .contentMargins(.top, titleInContent ? 8 : nil, for: .scrollContent)
+            .navigationTitle(titleInContent ? "" : title)
+            .navigationBarTitleDisplayMode(titleInContent ? .inline : .automatic)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Edit", action: edit) }
             }
