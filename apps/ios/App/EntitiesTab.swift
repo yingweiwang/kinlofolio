@@ -865,11 +865,11 @@ private struct EntityMediaSections: View {
         let photos = library.photosTagged(tagID)
         let documents = library.documentsTagged(tagID)
         if !photos.isEmpty {
-            Section("Photos") {
+            Section("Photos and Videos") {
                 NavigationLink {
                     EntityPhotosView(library: library, photos: photos, identifierPrefix: identifierPrefix)
                 } label: {
-                    Text("Photos")
+                    Text("Photos and Videos")
                 }
                 .accessibilityIdentifier("\(identifierPrefix).photos")
             }
@@ -934,7 +934,7 @@ private struct EntityPhotosView: View {
                 }
             }
         }
-        .navigationTitle("Photos")
+        .navigationTitle("Photos and Videos")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

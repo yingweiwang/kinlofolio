@@ -143,6 +143,12 @@ final class CatalogTests: XCTestCase {
         try manager.createDirectory(at: group, withIntermediateDirectories: true)
         let photo = Data(repeating: 0x4A, count: 1_100_000)
         let id = try importPhoto(catalog, caption: "In the backup", filename: "photo.jpg", bytes: photo)
+        let mediaKinds: [ItemKind] = [.video, .document, .scan]
+        let additionalItems = mediaKinds.map { kind in
+            ImportRequest(original: Data(kind.rawValue.utf8), mime: "application/octet-stream",
+                          kind: kind, source: .files, tags: [(name: "Family gathering", kind: .general)])
+        }
+        _ = try catalog.importMany(additionalItems)
         try catalog.writeBackup(to: group.appendingPathComponent("catalog.sqlite"))
         try manager.copyItem(at: catalog.directory.appendingPathComponent("objects"),
                              to: group.appendingPathComponent("objects"))
@@ -160,6 +166,15 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(item.caption, "In the backup")
         XCTAssertEqual(try reopened.bytes(relativePath: XCTUnwrap(item.originalPath)), photo)
         XCTAssertEqual(try Data(contentsOf: restored.appendingPathComponent("Entities.json")), entities)
+        let tag = try XCTUnwrap(reopened.tags().first)
+        let linkedMedia = try reopened.search(LibraryQuery(kinds: [.photo, .video], tagAll: [tag.id]))
+        let linkedDocuments = try reopened.search(LibraryQuery(kinds: [.document, .scan], tagAll: [tag.id]))
+        XCTAssertEqual(linkedMedia.map(\.kind), [.video])
+        XCTAssertEqual(Set(linkedDocuments.map(\.kind)), [.document, .scan])
+        for restoredItem in linkedMedia + linkedDocuments {
+            let path = try XCTUnwrap(restoredItem.originalPath)
+            XCTAssertEqual(try reopened.bytes(relativePath: path), Data(restoredItem.kind.rawValue.utf8))
+        }
 
         let database = try SQLiteConnection(path: backup.path)
         try database.run("INSERT INTO backup_file(path) VALUES(?)", [.text("../outside")])
