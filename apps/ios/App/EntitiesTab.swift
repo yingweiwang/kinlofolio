@@ -609,10 +609,14 @@ private struct EntityRecordPage: View {
                 let members = people.filter { personIDs.contains($0.id) && $0.id != family.headID }
                     + people.filter { $0.id == family.headID }
                 EntityInformation(title: family.name, titleInContent: true, edit: { editing = true }) {
-                    EntityInformationField(title: "Family name in another language", value: family.otherName)
-                    EntityInformationField(title: "Alias", value: family.alias)
-                    EntityInformationDate(title: "Date Created", date: family.creation)
-                    EntityInformationDate(title: "Date Vanished", date: family.disappearance)
+                    Section {
+                        EntityInformationField(title: "Family name in another language", value: family.otherName)
+                        EntityInformationField(title: "Alias", value: family.alias)
+                        EntityInformationDate(title: "Date Created", date: family.creation)
+                        EntityInformationDate(title: "Date Vanished", date: family.disappearance)
+                    } footer: {
+                        Text("A family is formed when its first relationship begins and ends when its last relationship ends.")
+                    }
                     let tag = EntityLibraryTag(id: family.id, category: .family,
                                                alias: family.alias, fallback: family.name)
                     EntityMediaSections(library: library, tag: tag, identifierPrefix: "family")
@@ -865,7 +869,7 @@ private struct EntityMediaSections: View {
         let photos = library.photosTagged(tagID)
         let documents = library.documentsTagged(tagID)
         if !photos.isEmpty {
-            Section("Photos and Videos") {
+            Section {
                 NavigationLink {
                     EntityPhotosView(library: library, photos: photos, identifierPrefix: identifierPrefix)
                 } label: {
@@ -875,7 +879,7 @@ private struct EntityMediaSections: View {
             }
         }
         if !documents.isEmpty {
-            Section("Documents") {
+            Section {
                 NavigationLink {
                     List(documents) { document in
                         NavigationLink {
@@ -904,13 +908,14 @@ private struct EntityPhotosView: View {
     @ObservedObject var library: GroupLibrary
     let photos: [ItemSummary]
     let identifierPrefix: String
+    @State private var selectedMedia: ItemSummary?
 
     var body: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 2)], spacing: 2) {
                 ForEach(photos) { photo in
-                    NavigationLink {
-                        PhotoDetailView(library: library, itemID: photo.id, audience: library.group.audience)
+                    Button {
+                        selectedMedia = photo
                     } label: {
                         Color(uiColor: .secondarySystemFill)
                             .aspectRatio(1, contentMode: .fit)
@@ -936,6 +941,14 @@ private struct EntityPhotosView: View {
         }
         .navigationTitle("Photos and Videos")
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(item: $selectedMedia) { media in
+            PhotoBrowser(library: library, itemID: media.id, audience: library.group.audience,
+                         showsClose: true, selectedVideo: media.kind == .video ? media : nil,
+                         galleryItems: photos) {
+                selectedMedia = nil
+            }
+            .id(media.id)
+        }
     }
 }
 

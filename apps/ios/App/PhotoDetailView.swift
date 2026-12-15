@@ -169,25 +169,28 @@ struct PhotoBrowser: View {
     let itemID: UUID
     let audience: String
     private let selectedVideo: ItemSummary?
+    private let galleryItems: [ItemSummary]?
     var showsClose: Bool
     var onClose: () -> Void
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @State private var currentID: UUID
     @State private var showInspector: Bool
 
-    init(library: GroupLibrary, itemID: UUID, audience: String, showsClose: Bool, selectedVideo: ItemSummary? = nil, onClose: @escaping () -> Void) {
+    init(library: GroupLibrary, itemID: UUID, audience: String, showsClose: Bool, selectedVideo: ItemSummary? = nil,
+         galleryItems: [ItemSummary]? = nil, onClose: @escaping () -> Void) {
         self.library = library
         self.itemID = itemID
         self.audience = audience
         self.showsClose = showsClose
         self.selectedVideo = selectedVideo
+        self.galleryItems = galleryItems
         self.onClose = onClose
         _currentID = State(initialValue: itemID)
         _showInspector = State(initialValue: false)
     }
 
     private var wide: Bool { horizontalSize == .regular }
-    private var items: [ItemSummary] { library.memories }
+    private var items: [ItemSummary] { galleryItems ?? library.memories }
     private var current: ItemSummary? {
         items.first { $0.id == currentID } ?? selectedVideo ?? items.first { $0.id == itemID }
     }
