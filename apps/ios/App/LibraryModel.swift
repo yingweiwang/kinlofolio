@@ -284,10 +284,16 @@ final class GroupLibrary: ObservableObject {
     }
 
     func photosTagged(_ tagID: UUID) -> [ItemSummary] {
+        itemsTagged(tagID, kinds: MemoriesMediaFilter.all.kinds)
+    }
+
+    func documentsTagged(_ tagID: UUID) -> [ItemSummary] {
+        itemsTagged(tagID, kinds: [.document, .scan])
+    }
+
+    private func itemsTagged(_ tagID: UUID, kinds: [ItemKind]) -> [ItemSummary] {
         guard let catalog else { return [] }
-        var query = LibraryQuery(kinds: MemoriesMediaFilter.all.kinds, limit: 500)
-        query.tagAll = [tagID]
-        return (try? catalog.search(query)) ?? []
+        return (try? catalog.search(LibraryQuery(kinds: kinds, tagAll: [tagID], limit: 500))) ?? []
     }
 
     func reloadMemories(text: String, browse: MemoryBrowse, filters: LibraryFilters = LibraryFilters(), matchingTagIDs: [UUID] = []) {

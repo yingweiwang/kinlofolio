@@ -589,7 +589,7 @@ private struct EntityRecordPage: View {
                     EntityInformationDate(title: "Date of Death", date: person.death)
                     let tag = EntityLibraryTag(id: person.id, category: .person,
                                                alias: person.alias, fallback: person.name)
-                    EntityPhotosLink(library: library, tag: tag, identifierPrefix: "person")
+                    EntityMediaSections(library: library, tag: tag, identifierPrefix: "person")
                     if !person.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("Bio") { Text(person.bio) }
                     }
@@ -615,7 +615,7 @@ private struct EntityRecordPage: View {
                     EntityInformationDate(title: "Date Vanished", date: family.disappearance)
                     let tag = EntityLibraryTag(id: family.id, category: .family,
                                                alias: family.alias, fallback: family.name)
-                    EntityPhotosLink(library: library, tag: tag, identifierPrefix: "family")
+                    EntityMediaSections(library: library, tag: tag, identifierPrefix: "family")
                     if !members.isEmpty {
                         Section {
                             ForEach(members) { person in
@@ -652,7 +652,7 @@ private struct EntityRecordPage: View {
                         EntityInformationDate(title: "Move-out Date", date: house.moveOut)
                     }
                     let tag = EntityLibraryTag(id: house.id, category: .house, alias: "", fallback: house.name)
-                    EntityPhotosLink(library: library, tag: tag, identifierPrefix: "house")
+                    EntityMediaSections(library: library, tag: tag, identifierPrefix: "house")
                     let applied = store.houseTagChoices.filter { house.tagIDs?.contains($0.id) == true }
                     let familyTags = applied.filter { $0.category == .family }
                     let personTags = applied.filter { $0.category == .person }
@@ -728,7 +728,7 @@ struct EventTimelineTab: View {
                         }
                         let tag = EntityLibraryTag(id: event.id, category: .event,
                                                    alias: event.alias, fallback: event.description)
-                        EntityPhotosLink(library: library, tag: tag, identifierPrefix: "event")
+                        EntityMediaSections(library: library, tag: tag, identifierPrefix: "event")
                         if !personIDs.isEmpty {
                             Section("People") {
                                 ForEach(store.sortedPeople.filter { personIDs.contains($0.id) }) { person in
@@ -855,26 +855,46 @@ private let entityCalendar: Calendar = {
 private let entityDateFormat = Date.FormatStyle(date: .abbreviated, time: .omitted,
                                                 calendar: entityCalendar, timeZone: entityTimeZone)
 
-private struct EntityPhotosLink: View {
+private struct EntityMediaSections: View {
     @ObservedObject var library: GroupLibrary
     let tag: EntityLibraryTag
     let identifierPrefix: String
 
-    private var photos: [ItemSummary] {
-        _ = library.revision
-        return library.photosTagged(tag.catalogID(in: library.group))
-    }
-
     var body: some View {
-        let matchingPhotos = photos
-        if !matchingPhotos.isEmpty {
+        let tagID = tag.catalogID(in: library.group)
+        let photos = library.photosTagged(tagID)
+        let documents = library.documentsTagged(tagID)
+        if !photos.isEmpty {
             Section("Photos") {
                 NavigationLink {
-                    EntityPhotosView(library: library, photos: matchingPhotos, identifierPrefix: identifierPrefix)
+                    EntityPhotosView(library: library, photos: photos, identifierPrefix: identifierPrefix)
                 } label: {
                     Text("Photos")
                 }
                 .accessibilityIdentifier("\(identifierPrefix).photos")
+            }
+        }
+        if !documents.isEmpty {
+            Section("Documents") {
+                NavigationLink {
+                    List(documents) { document in
+                        NavigationLink {
+                            DocumentDetailView(library: library, itemID: document.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(document.title ?? document.filename ?? "Document")
+                                Text(document.dateText)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .navigationTitle("Documents")
+                    .navigationBarTitleDisplayMode(.inline)
+                } label: {
+                    Text("Documents")
+                }
+                .accessibilityIdentifier("\(identifierPrefix).documents")
             }
         }
     }
