@@ -589,9 +589,7 @@ private struct EntityRecordPage: View {
                     EntityInformationDate(title: "Date of Death", date: person.death)
                     let tag = EntityLibraryTag(id: person.id, category: .person,
                                                alias: person.alias, fallback: person.name)
-                    Section("Photos") {
-                        EntityPhotosLink(library: library, tag: tag, identifierPrefix: "person")
-                    }
+                    EntityPhotosLink(library: library, tag: tag, identifierPrefix: "person")
                     if !person.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("Bio") { Text(person.bio) }
                     }
@@ -617,9 +615,7 @@ private struct EntityRecordPage: View {
                     EntityInformationDate(title: "Date Vanished", date: family.disappearance)
                     let tag = EntityLibraryTag(id: family.id, category: .family,
                                                alias: family.alias, fallback: family.name)
-                    Section("Photos") {
-                        EntityPhotosLink(library: library, tag: tag, identifierPrefix: "family")
-                    }
+                    EntityPhotosLink(library: library, tag: tag, identifierPrefix: "family")
                     if !members.isEmpty {
                         Section {
                             ForEach(members) { person in
@@ -656,9 +652,7 @@ private struct EntityRecordPage: View {
                         EntityInformationDate(title: "Move-out Date", date: house.moveOut)
                     }
                     let tag = EntityLibraryTag(id: house.id, category: .house, alias: "", fallback: house.name)
-                    Section("Photos") {
-                        EntityPhotosLink(library: library, tag: tag, identifierPrefix: "house")
-                    }
+                    EntityPhotosLink(library: library, tag: tag, identifierPrefix: "house")
                     let applied = store.houseTagChoices.filter { house.tagIDs?.contains($0.id) == true }
                     let familyTags = applied.filter { $0.category == .family }
                     let personTags = applied.filter { $0.category == .person }
@@ -734,9 +728,7 @@ struct EventTimelineTab: View {
                         }
                         let tag = EntityLibraryTag(id: event.id, category: .event,
                                                    alias: event.alias, fallback: event.description)
-                        Section("Photos") {
-                            EntityPhotosLink(library: library, tag: tag, identifierPrefix: "event")
-                        }
+                        EntityPhotosLink(library: library, tag: tag, identifierPrefix: "event")
                         if !personIDs.isEmpty {
                             Section("People") {
                                 ForEach(store.sortedPeople.filter { personIDs.contains($0.id) }) { person in
@@ -874,13 +866,17 @@ private struct EntityPhotosLink: View {
     }
 
     var body: some View {
-        NavigationLink {
-            EntityPhotosView(library: library, photos: photos, identifierPrefix: identifierPrefix)
-        } label: {
-            Text("Photos")
+        let matchingPhotos = photos
+        if !matchingPhotos.isEmpty {
+            Section("Photos") {
+                NavigationLink {
+                    EntityPhotosView(library: library, photos: matchingPhotos, identifierPrefix: identifierPrefix)
+                } label: {
+                    Text("Photos")
+                }
+                .accessibilityIdentifier("\(identifierPrefix).photos")
+            }
         }
-        .disabled(photos.isEmpty)
-        .accessibilityIdentifier("\(identifierPrefix).photos")
     }
 }
 
