@@ -352,8 +352,10 @@ private struct MemoryVideoPlayer: View {
         }
         .onAppear {
             guard player == nil, let file = try? PlayableMovie(root: root, item: item) else { return }
+            let videoPlayer = AVPlayer(url: file.url)
             movie = file
-            player = AVPlayer(url: file.url)
+            player = videoPlayer
+            videoPlayer.play()
         }
         .onDisappear {
             player?.pause()
