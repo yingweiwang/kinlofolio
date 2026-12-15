@@ -91,7 +91,7 @@ private struct PrototypeHome: View {
                 .tabItem { Label("Memories", systemImage: "photo.on.rectangle.angled") }
                 .tag(Tab.memories)
 
-            DocumentsTab(library: libraries.library(for: group), groupID: $selectedGroup, openSettings: openSettings)
+            DocumentsTab(library: libraries.library(for: group), groupID: selectedGroup, openSettings: openSettings)
                 .id("documents-\(selectedGroup)")
                 .tabItem { Label("Documents", systemImage: "doc.on.doc.fill") }
                 .tag(Tab.documents)

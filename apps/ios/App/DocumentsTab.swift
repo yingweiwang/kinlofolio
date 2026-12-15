@@ -10,7 +10,7 @@ import KinlofolioLibrary
 struct DocumentsTab: View {
     @EnvironmentObject private var entities: EntityStore
     @ObservedObject var library: GroupLibrary
-    @Binding var groupID: String
+    let groupID: String
     let openSettings: () -> Void
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @Environment(\.verticalSizeClass) private var verticalSize
@@ -18,15 +18,11 @@ struct DocumentsTab: View {
     @State private var search = ""
     @State private var filters = LibraryFilters()
     @State private var selected: UUID?
-    @State private var multiSelect = false
-    @State private var picked: Set<UUID> = []
     @State private var showFilters = false
     @State private var showImporter = false
     @State private var showScanner = false
     @State private var showPhotos = false
     @State private var showCamera = false
-    @State private var showTagSheet = false
-    @State private var showDateSheet = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
     @State private var columnVisibility = NavigationSplitViewVisibility.all
@@ -58,7 +54,7 @@ struct DocumentsTab: View {
                     documentList
                         .navigationTitle("Documents")
                         .navigationDestination(item: $selected) { id in
-                            DocumentDetailView(library: library, itemID: id, audience: group.audience)
+                            DocumentDetailView(library: library, itemID: id)
                         }
                 }
             }
@@ -106,7 +102,7 @@ struct DocumentsTab: View {
 
     private var filterList: some View {
         List(selection: $browse) {
-            Section(group.audience) {
+            Section {
                 row(.all, "All documents", "doc")
                 row(.scans, "Scans", "doc.viewfinder")
                 row(.favorites, "Favourites", "heart")
@@ -135,24 +131,17 @@ struct DocumentsTab: View {
     private var documentList: some View {
         Group {
             if library.documents.isEmpty {
-                ContentUnavailableView("No documents", systemImage: "doc", description: Text("Import a file or scan a page. \(group.audience)."))
+                ContentUnavailableView("No documents", systemImage: "doc", description: Text("Import a file or scan a page."))
             } else {
                 List(library.documents) { item in
                     documentRow(item)
-                        .listRowBackground(selected == item.id && wide && !multiSelect ? Color.accentColor.opacity(0.12) : Color.clear)
+                        .listRowBackground(selected == item.id && wide ? Color.accentColor.opacity(0.12) : Color.clear)
                 }
             }
         }
         .searchable(text: $search, prompt: "Search titles, tags, and scanned text")
         .accessibilityIdentifier("documents.list")
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Menu(group.name) {
-                    Picker("Group", selection: $groupID) {
-                        ForEach(SampleGroups.all) { group in Text(group.name).tag(group.id) }
-                    }
-                }
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Photo library", systemImage: "photo.on.rectangle") { showPhotos = true }
@@ -160,53 +149,21 @@ struct DocumentsTab: View {
                         Button("Camera", systemImage: "camera") { showCamera = true }
                     }
                     Button("Files", systemImage: "folder") { showImporter = true }
+                    if scanSupported {
+                        Button("Scan document", systemImage: "doc.viewfinder") { showScanner = true }
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Menu("Document options", systemImage: "ellipsis.circle") {
-                    if scanSupported {
-                        Button("Scan document", systemImage: "doc.viewfinder") { showScanner = true }
-                    }
-                    Button("Sort and filter", systemImage: "line.3.horizontal.decrease.circle") { showFilters = true }
-                    Button(multiSelect ? "Done selecting" : "Select", systemImage: "checkmark.circle") {
-                        multiSelect.toggle()
-                        if !multiSelect { picked.removeAll() }
-                    }
-                }
+                Button("Sort and filter", systemImage: "ellipsis.circle") { showFilters = true }
+                    .labelStyle(.iconOnly)
             }
             AppSettingsToolbar(open: openSettings)
-            if multiSelect && !picked.isEmpty {
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button("Tag") { showTagSheet = true }
-                    Button("Date") { showDateSheet = true }
-                    Button("Favourite") { library.setFavorite(true, items: Array(picked)) }
-                    if browse == .trash {
-                        Button("Restore") { library.restore(Array(picked)); picked.removeAll() }
-                    } else {
-                        Button("Delete", role: .destructive) { library.tombstone(Array(picked)); picked.removeAll() }
-                    }
-                }
-            }
         }
         .sheet(isPresented: $showFilters) {
             LibraryFilterSheet(filters: $filters, group: group)
-        }
-        .sheet(isPresented: $showTagSheet) {
-            LibraryTagEditor(library: library, itemIDs: Array(picked))
-        }
-        .sheet(isPresented: $showDateSheet) {
-            NavigationStack {
-                Form {
-                    DateEditor(initial: nil) { spec in
-                        library.setUserDate(spec, items: Array(picked))
-                        showDateSheet = false
-                    }
-                }
-                .navigationTitle("Date for \(picked.count)")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showDateSheet = false } } }
-            }
         }
         .overlay { if importing { SwiftUI.ProgressView("Importing").padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
     }
@@ -215,26 +172,16 @@ struct DocumentsTab: View {
         let storedNames = Set(item.tagNames)
         let labels = entities.libraryTags.filter { storedNames.contains($0.storageName) }.map(\.label)
         return HStack {
-            if multiSelect {
-                Image(systemName: picked.contains(item.id) ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(picked.contains(item.id) ? Color.accentColor : .secondary)
-            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title ?? item.filename ?? "Document").font(.body)
-                Text("\(item.dateText) · \(group.audience)").font(.caption).foregroundStyle(.secondary)
+                Text(item.dateText).font(.caption).foregroundStyle(.secondary)
                 if !labels.isEmpty {
                     Text(labels.joined(separator: ", ")).font(.caption2).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .onTapGesture {
-                if multiSelect {
-                    if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) }
-                } else {
-                    selected = item.id
-                }
-            }
+            .onTapGesture { selected = item.id }
             Spacer()
             Button {
                 library.setFavorite(!item.favorite, items: [item.id])
@@ -245,15 +192,15 @@ struct DocumentsTab: View {
             .accessibilityLabel(item.favorite ? "Unfavourite" : "Favourite")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityLabel("\(item.title ?? "Document"), \(item.dateText), \(group.audience)")
+        .accessibilityLabel("\(item.title ?? "Document"), \(item.dateText)")
     }
 
     private var detail: some View {
         Group {
             if let selected {
-                DocumentDetailView(library: library, itemID: selected, audience: group.audience)
+                DocumentDetailView(library: library, itemID: selected)
             } else {
-                ContentUnavailableView("Select a document", systemImage: "doc", description: Text(group.audience))
+                ContentUnavailableView("Select a document", systemImage: "doc")
             }
         }
     }
@@ -323,9 +270,7 @@ struct DocumentsTab: View {
 struct DocumentDetailView: View {
     @ObservedObject var library: GroupLibrary
     let itemID: UUID
-    let audience: String
     @Environment(\.horizontalSizeClass) private var horizontalSize
-    @State private var showVersionImporter = false
     @State private var exporting = false
     @State private var editingTags = false
     @State private var editingAudience = false
@@ -366,7 +311,6 @@ struct DocumentDetailView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Document actions", systemImage: "ellipsis.circle") {
                         Button("Export") { exporting = true }
-                        Button("Add version") { showVersionImporter = true }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -374,14 +318,6 @@ struct DocumentDetailView: View {
                         Image(systemName: showInformation ? "info.circle.fill" : "info.circle")
                     }
                     .accessibilityLabel(showInformation ? "Hide details" : "Show details")
-                }
-            }
-            .fileImporter(isPresented: $showVersionImporter, allowedContentTypes: [.data]) { result in
-                if case .success(let url) = result, url.startAccessingSecurityScopedResource() {
-                    defer { url.stopAccessingSecurityScopedResource() }
-                    if let data = try? Data(contentsOf: url) {
-                        library.addVersion(item: itemID, data: data, mime: "application/octet-stream", filename: url.lastPathComponent)
-                    }
                 }
             }
             .fileExporter(isPresented: $exporting, document: exportFile(detail), contentType: .data, defaultFilename: detail.summary.filename ?? "document") { _ in }
@@ -440,29 +376,16 @@ struct DocumentDetailView: View {
             LibraryItemTagSection(library: library, tagIDs: detail.audienceIDs, association: .audience) {
                 editingAudience = true
             }
-            Section {
-                if let type = detail.documentType { LabeledContent("Type", value: type) }
-                if let expires = detail.expires { LabeledContent("Expires", value: expires.displayText) }
-                if detail.versions.filter(\.isHead).count > 1 {
-                    Text("Two current versions. Add a new version when you have chosen one.")
-                        .font(.footnote)
-                }
-                ForEach(detail.versions) { version in
-                    Text("Version \(version.versionNo)\(version.isHead ? " · current" : "") · \(version.byteCount) bytes")
-                        .font(.caption)
-                }
-            }
-            Section("Scanned text") {
-                if let text = detail.ocrText, !text.isEmpty {
-                    Text(text).font(.body).textSelection(.enabled)
-                } else {
-                    Text("No recognized text yet.").foregroundStyle(.secondary)
+            if detail.documentType != nil || detail.expires != nil {
+                Section {
+                    if let type = detail.documentType { LabeledContent("Type", value: type) }
+                    if let expires = detail.expires { LabeledContent("Expires", value: expires.displayText) }
                 }
             }
             LibraryItemTagSection(library: library, tagIDs: Set(detail.tags.map(\.id))) {
                 editingTags = true
             }
-            MediaDateSection(detail: detail) { library.setUserDate($0, items: [itemID]) }
+            MediaDateSection(detail: detail, showsDateReview: false) { library.setUserDate($0, items: [itemID]) }
             Section {
                 if detail.summary.visible {
                     Button("Delete", role: .destructive) { library.tombstone([itemID]) }

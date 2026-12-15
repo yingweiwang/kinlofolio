@@ -603,6 +603,7 @@ struct LibraryFilterSheet: View {
 
 struct MediaDateSection: View {
     let detail: ItemDetail
+    var showsDateReview = true
     let save: (DateSpec?) -> Void
 
     var body: some View {
@@ -610,7 +611,7 @@ struct MediaDateSection: View {
             LabeledContent("File Date", value: detail.fileDate?.displayText(in: .current) ?? "Unknown")
             LabeledContent("Date", value: detail.effectiveDate?.displayText(in: .current) ?? detail.summary.dateText)
             DateEditor(initial: detail.effectiveDate, onSave: save)
-            if detail.summary.needsDateReview {
+            if showsDateReview && detail.summary.needsDateReview {
                 Text("This date needs a closer look.").font(.footnote).foregroundStyle(.secondary)
             }
             if !detail.dateConflicts.isEmpty {
